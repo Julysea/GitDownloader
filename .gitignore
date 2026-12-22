@@ -1,0 +1,4 @@
+*.exe
+gitdownloader.ini
+gitdownloader.log
+.gitdownloader_tmp/
