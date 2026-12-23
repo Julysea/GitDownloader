@@ -66,7 +66,12 @@ Global $g_iniFile = $g_workingDir & 'gitdownloader.ini'
 
 ; Window geometry (single window).
 Global Const $g_winW = 560
-Global Const $g_winH = 360
+Global Const $g_winH = 400
+
+; Shared width of every button in the window (browse / open file / open
+; folder / start-pause). Short labels are padded with spaces in lang.au3 so
+; that they fill the button (see SetLanguage).
+Global Const $g_btnW = 120
 
 ; UI font (one size up from the AutoIt default 9pt; Microsoft YaHei keeps
 ; Chinese and Latin glyphs at the same visual size, so the input fields match
@@ -132,9 +137,14 @@ Global $g_dlBrowseButton = 0
 Global $g_dlCompleteValue = 0
 Global $g_dlProgress = 0
 Global $g_dlProgressLabel = 0         ; "Progress:" label (hidden until a download runs)
+Global $g_dlFileInfoValue = 0         ; file name + probed size (always visible)
 Global $g_dlHintLabel = 0
 Global $g_dlLastFile = ''            ; file of the last completed download
 Global $g_dlLastUrlText = ''         ; URL field text at the last check (change detection)
+
+; File size probe state (HEAD request before every download).
+Global $g_dlProbedSize = 0           ; Content-Length of the current download (0 = unknown)
+Global $g_dlProbedUrl = ''           ; URL the probe belongs to (change detection)
 
 ; Translations (filled by SetLanguage)
 Global $g_tCloseButton = '&Close'
@@ -155,6 +165,8 @@ Global $g_tPauseButton = '&Pause'
 Global $g_tPausedLabel = 'Paused'
 Global $g_tPausingLabel = 'Pausing, please wait...'
 Global $g_tStatusCompleteLabel = 'Progress'
+Global $g_tFileInfoLabel = 'File info:'
+Global $g_tProbingLabel = 'Probing file size...'
 Global $g_tDownloadCompleteLabel = 'Download complete'
 Global $g_tPausedHint = 'Paused. Click "Start" to continue from the breakpoint; the proxy combination can be changed.'
 Global $g_tDropNotUrl = ''
