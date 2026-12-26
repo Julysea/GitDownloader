@@ -138,7 +138,6 @@ Global $g_dlCompleteValue = 0
 Global $g_dlProgress = 0
 Global $g_dlProgressLabel = 0         ; "Progress:" label (hidden until a download runs)
 Global $g_dlFileInfoValue = 0         ; file name + probed size (always visible)
-Global $g_dlHintLabel = 0
 Global $g_dlLastFile = ''            ; file of the last completed download
 Global $g_dlLastUrlText = ''         ; URL field text at the last check (change detection)
 
@@ -162,16 +161,12 @@ Global $g_tAccelSiteTip = ''
 Global $g_tColon = ': '
 Global $g_tStartButton = '&Start'
 Global $g_tPauseButton = '&Pause'
-Global $g_tPausedLabel = 'Paused'
-Global $g_tPausingLabel = 'Pausing, please wait...'
 Global $g_tStatusCompleteLabel = 'Progress'
 Global $g_tFileInfoLabel = 'File info:'
 Global $g_tProbingLabel = 'Probing file size...'
 Global $g_tDownloadCompleteLabel = 'Download complete'
-Global $g_tPausedHint = 'Paused. Click "Start" to continue from the breakpoint; the proxy combination can be changed.'
 Global $g_tDropNotUrl = ''
 Global $g_tDropUrlFilled = ''
-Global $g_tDropBusy = ''
 
 Main()
 Exit

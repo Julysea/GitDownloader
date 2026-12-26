@@ -106,8 +106,7 @@ EndFunc
 Func _DlHandleDrop($text)
 	If $g_dlState = 'running' Then
 		LogW('Drop rejected: a download is running (' & StringLeft($text, 200) & ')')
-		GUICtrlSetData($g_dlHintLabel, $g_tDropBusy)
-		GUICtrlSetState($g_dlHintLabel, $GUI_SHOW)
+		MsgBox($MB_ICONINFORMATION, 'GitDownloader', T('A download is running; new URLs are not accepted until it finishes or is paused.', '下载进行中，完成或暂停前不接受新的下载地址。'))
 		Return True
 	EndIf
 
@@ -122,16 +121,14 @@ Func _DlHandleDrop($text)
 	GUICtrlSetData($g_dlEdtUrl, $url)
 	LogW('Dropped download URL recognized: ' & $url)
 
-	; Reset the previous download's state: hide the progress area, the
-	; "Open file" button and the completion/paused message, so the window
-	; shows a clean "ready" state for the new URL (the progress area
-	; reappears when Start is clicked, see _DlStartDownload).
+	; Reset the previous download's state: hide the progress area and the
+	; "Open file" button, so the window shows a clean "ready" state for the
+	; new URL (the progress area reappears when Start is clicked, see
+	; _DlStartDownload).
 	_DlHideOpenFile()
 	GUICtrlSetState($g_dlProgressLabel, $GUI_HIDE)
 	GUICtrlSetState($g_dlCompleteValue, $GUI_HIDE)
 	GUICtrlSetState($g_dlProgress, $GUI_HIDE)
-	GUICtrlSetData($g_dlHintLabel, '')
-	GUICtrlSetState($g_dlHintLabel, $GUI_HIDE)
 	Return True
 EndFunc
 
@@ -209,11 +206,9 @@ Func DownloadProgress($received, $total)
 		$g_netPause = True
 	EndIf
 	If $msg = $GUI_EVENT_CLOSE Then
-		; Window closed during the download: show "pausing", then stop and
-		; exit (the caller checks $g_dlCloseRequested after the transfer).
+		; Window closed during the download: stop and exit (the caller checks
+		; $g_dlCloseRequested after the transfer).
 		LogW('Download window closed during transfer; pausing and exiting')
-		GUICtrlSetData($g_dlHintLabel, $g_tPausingLabel)
-		GUICtrlSetState($g_dlHintLabel, $GUI_SHOW)
 		$g_dlPauseRequested = True
 		$g_dlCloseRequested = True
 		$g_netPause = True
@@ -385,7 +380,6 @@ Func ShowDownloadWindow()
 	;  12 232  custom accelerator checkbox + input
 	;  12 270  progress label + value (hidden until a download runs)
 	;  12 296  progress bar (hidden until a download runs)
-	;  12 322  hint label (completion / paused messages)
 	;  176 346 open file button (visible only after a completed download)
 	;  302 346 open folder button (always visible)
 	;  428 346 start/pause button
@@ -451,9 +445,7 @@ Func ShowDownloadWindow()
 	GUICtrlSetState($g_dlCompleteValue, $GUI_HIDE)
 	GUICtrlSetState($g_dlProgress, $GUI_HIDE)
 
-	; Hint + buttons.
-	$g_dlHintLabel = GUICtrlCreateLabel('', 12, 338, 536, 20)
-	GUICtrlSetColor($g_dlHintLabel, 0x0000AA)
+	; Buttons.
 	; Open file: shown only after a download completes; hidden again as soon
 	; as a new URL is typed or dropped (see the message loop and _DlHandleDrop).
 	$g_dlOpenFileButton = GUICtrlCreateButton($g_tOpenFileButton, 176, 346, $g_btnW, 30, $WS_GROUP)
@@ -763,8 +755,6 @@ Func _DlStartDownload()
 	$g_dlPauseRequested = False
 	$g_dlCloseRequested = False
 	GUICtrlSetData($g_dlStartButton, $g_tPauseButton)
-	GUICtrlSetData($g_dlHintLabel, '')
-	GUICtrlSetState($g_dlHintLabel, $GUI_HIDE)
 	; Show the progress area while the download runs. It starts with the
 	; "probing file size" text: the HEAD probe of _DlRunDownload runs before
 	; the transfer, and the first progress callback replaces the text with
@@ -789,13 +779,10 @@ Func _DlStartDownload()
 			okExit()
 		EndIf
 		; User clicked Pause: go back to the paused state, keep the partial
-		; file + progress.
+		; file + progress. The current percentage stays visible.
 		$g_dlState = 'paused'
 		_DlLockSettings(False)
 		GUICtrlSetData($g_dlStartButton, $g_tStartButton)
-		GUICtrlSetData($g_dlHintLabel, $g_tPausedHint)
-		GUICtrlSetState($g_dlHintLabel, $GUI_SHOW)
-		; Keep the current percentage visible (don't replace with "已暂停")
 		Return
 	EndIf
 
@@ -817,8 +804,6 @@ Func _DlStartDownload()
 		; be corrected, and return to the idle state (Start begins a new run).
 		_DlLockSettings(False)
 		GUICtrlSetData($g_dlStartButton, $g_tStartButton)
-		GUICtrlSetData($g_dlHintLabel, '')
-		GUICtrlSetState($g_dlHintLabel, $GUI_HIDE)
 		$g_dlState = 'idle'
 		Return
 	EndIf
@@ -836,8 +821,6 @@ Func _DlStartDownload()
 	GUICtrlSetData($g_dlCompleteValue, $doneText)
 	GUICtrlSetState($g_dlCompleteValue, $GUI_SHOW)
 	GUICtrlSetState($g_dlProgress, $GUI_HIDE)
-	GUICtrlSetData($g_dlHintLabel, '')
-	GUICtrlSetState($g_dlHintLabel, $GUI_HIDE)
 	GUICtrlSetData($g_dlStartButton, $g_tStartButton)
 	_DlLockSettings(False)
 	$g_dlState = 'idle'
