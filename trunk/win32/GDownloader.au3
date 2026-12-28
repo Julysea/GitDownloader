@@ -1,12 +1,12 @@
 ﻿#Region ;**** Directives created by AutoIt3Wrapper_GUI ****
-#AutoIt3Wrapper_Outfile_x64=GitDownloader.exe
+#AutoIt3Wrapper_Outfile_x64=GDownloader.exe
 #AutoIt3Wrapper_Res_Comment=Pure Downloader
 #AutoIt3Wrapper_Res_Description=Downloads a file from a URL with acceleration proxies, segmented download and resume
 #AutoIt3Wrapper_Res_Fileversion=1.0.0.0
 #EndRegion ;**** Directives created by AutoIt3Wrapper_GUI ****
 
 ; ---------------------------------------------------------------------------
-; GitDownloader
+; GDownloader
 ;
 ; A pure downloader. It downloads one file from a
 ; URL into a fixed download folder and does nothing else: no repository
@@ -25,14 +25,14 @@
 ;   - the download URL is typed into the window or dropped onto it
 ;     (drag & drop URL recognition);
 ;   - the download folder is a fixed, configurable path (default: the
-;     folder of GitDownloader.exe); the file name is derived from the URL
+;     folder of GDownloader.exe); the file name is derived from the URL
 ;     and can be edited in the window before starting the download.
 ;
 ; Layout (this file is the entry point: Global state and Main()):
 ;   include\lang.au3       language detection and T() translation helper
 ;   include\log.au3        logging, error dialogs and exit helpers
 ;   include\helpers.au3    path and URL helpers
-;   include\config.au3     gitdownloader.ini load/save
+;   include\config.au3     gdownloader.ini load/save
 ;   include\net.au3        libcurl GET/download, segmented download, resume,
 ;                          download network proxy
 ;   include\accel.au3      accelerated download links (built-in GitHub
@@ -63,7 +63,7 @@
 #include "include\download.au3"
 
 Global $g_workingDir = @ScriptDir & '\'
-Global $g_iniFile = $g_workingDir & 'gitdownloader.ini'
+Global $g_iniFile = $g_workingDir & 'gdownloader.ini'
 
 ; Window geometry (single window).
 Global Const $g_winW = 560
@@ -83,9 +83,9 @@ Global Const $g_fontSize = 10
 ; Settings (defaults are used on the first run and then written to the ini)
 ; The download URL is not a setting: it is never persisted and the URL field
 ; always starts empty.
-Global $g_downloadPath = ''           ; empty = the folder of GitDownloader.exe
-Global $g_logFile = 'gitdownloader.log'
-Global $g_userAgent = 'GitDownloader/1.0'
+Global $g_downloadPath = ''           ; empty = the folder of GDownloader.exe
+Global $g_logFile = 'gdownloader.log'
+Global $g_userAgent = 'GDownloader/1.0'
 Global $g_downloadRetries = 2
 Global $g_downloadSegments = 4
 Global $g_segmentThreshold = 10485760
@@ -134,6 +134,8 @@ Global $g_dlChkAccelCustom = 0
 Global $g_dlEdtAccelCustom = 0
 Global $g_dlEdtUrl = 0
 Global $g_dlEdtFileName = 0       ; editable file name (derived from the URL, user may override)
+Global $g_dlFileNameLastSet = ''  ; last value the program wrote into the file name input (edit detection)
+Global $g_dlFileNameEdited = False ; True when the user edited the file name input since the last URL change
 Global $g_dlFileSizeValue = 0     ; probed file size (file size row)
 Global $g_dlEdtPath = 0
 Global $g_dlBrowseButton = 0
@@ -146,6 +148,7 @@ Global $g_dlLastUrlText = ''         ; URL field text at the last check (change 
 ; File size probe state (HEAD request before every download).
 Global $g_dlProbedSize = 0           ; Content-Length of the current download (0 = unknown)
 Global $g_dlProbedUrl = ''           ; URL the probe belongs to (change detection)
+Global $g_dlProbedFilename = ''      ; filename from the probe's Content-Disposition ('' = none)
 
 ; Live size probe state (HEAD request while the user types the URL, so the
 ; size shows up next to the file name input before the download starts).
@@ -159,7 +162,7 @@ Global $g_tBackButton = '&Back'
 Global $g_tOpenFolderButton = '&Open folder'
 Global $g_tOpenFileButton = '&Open file'
 Global $g_tBrowseButton = '&Browse...'
-Global $g_tFormTitle = 'GitDownloader'
+Global $g_tFormTitle = 'GDownloader'
 Global $g_tUrlLabel = 'Download URL:'
 Global $g_tPathLabel = 'Download storage folder:'
 Global $g_tProxyLabel = 'Download proxy'
@@ -174,6 +177,7 @@ Global $g_tFileNameLabel = 'File name:'
 Global $g_tFileNameTip = ''
 Global $g_tFileSizeLabel = 'File size:'
 Global $g_tProbingLabel = 'Probing file size...'
+Global $g_tDetecting = 'Detecting...'
 Global $g_tDownloadCompleteLabel = 'Download complete'
 Global $g_tDropNotUrl = ''
 Global $g_tDropUrlFilled = ''
@@ -182,7 +186,7 @@ Main()
 Exit
 
 Func Main()
-	LogW('******** GitDownloader starting ********')
+	LogW('******** GDownloader starting ********')
 
 	; --lang=en / --lang=zh forces the UI language (useful for testing the
 	; other language on a system whose display language differs).
@@ -193,7 +197,7 @@ Func Main()
 		LoadSettings()
 	Else
 		; First run: initialize the download folder to the folder of
-		; GitDownloader.exe and create the config file with the default
+		; GDownloader.exe and create the config file with the default
 		; values (the window shows the initialized path).
 		$g_downloadPath = $g_workingDir
 		SaveSettings()

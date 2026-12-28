@@ -1,6 +1,6 @@
 ﻿#include-once
 ; ---------------------------------------------------------------------------
-; Configuration (gitdownloader.ini) load and save
+; Configuration (gdownloader.ini) load and save
 ;
 ; Only download-related settings are kept: the fixed download folder, the
 ; download tuning (retries, segments), the download network proxy and the
@@ -32,7 +32,7 @@ Func LoadSettings()
 	If $g_dlAccelCustomEnabled <> 'yes' And $g_dlAccelCustomEnabled <> 'no' Then $g_dlAccelCustomEnabled = 'no'
 	$g_dlAccelCustom = StringStripWS(IniRead($g_iniFile, 'Internet', 'DownloadAccelCustom', $g_dlAccelCustom), 3)
 
-	If $g_userAgent = '' Then $g_userAgent = 'GitDownloader/1.0'
+	If $g_userAgent = '' Then $g_userAgent = 'GDownloader/1.0'
 	LogW('Settings loaded from: ' & $g_iniFile)
 EndFunc
 

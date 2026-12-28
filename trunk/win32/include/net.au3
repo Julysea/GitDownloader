@@ -38,7 +38,7 @@ Global $g_netPause = False      ; set by the download window's Pause button;
                                 ; and the partial file + progress are kept
 
 Global Const $NET_CURL_DLL = 'libcurl-x64.dll'
-Global Const $NET_CURL_TMP = 'GitDownloader_libcurl_8.23.0.dll'
+Global Const $NET_CURL_TMP = 'GDownloader_libcurl_8.23.0.dll'
 
 ; curl_easy_setopt options
 Global Const $CURLOPT_WRITEDATA = 10001
@@ -88,6 +88,7 @@ Global $g_curlHeaderCb = 0   ; registered header capture callback
 Global $g_curlHeaderBuf = 0  ; DllStruct buffer for captured headers
 Global $g_curlHeaderLen = 0  ; current length of captured headers
 Global $g_netHeadSize = -1   ; Content-Length from the last HEAD request (-1 = unknown)
+Global $g_netHeadFilename = '' ; filename from the last HEAD request's Content-Disposition ('' = none)
 
 ; ---------------------------------------------------------------------------
 ; libcurl loading
@@ -547,6 +548,7 @@ Func _NetHeadRequest($url, $timeout = 30)
 	; Allocate the header buffer and reset the length.
 	$g_curlHeaderBuf = DllStructCreate('byte[8192]')
 	$g_curlHeaderLen = 0
+	$g_netHeadFilename = ''
 
 	$a = DllCall($g_curlDll, 'ptr', 'curl_easy_init')
 	If @error Or Not IsArray($a) Or $a[0] = 0 Then Return SetError(2, 0, False)
@@ -639,12 +641,138 @@ Func _NetHeadRequest($url, $timeout = 30)
 		Local $m = StringRegExp($headerText, '(?i)Content-Length:\s*(\d+)', 3)
 		If IsArray($m) And UBound($m) > 0 Then $g_netHeadSize = Int($m[UBound($m) - 1])
 
+		; Parse the filename from Content-Disposition (the last response
+		; wins, like Content-Length). The server-provided name is more
+		; reliable than the URL-derived one (see _NetHeadFilenameFromText).
+		Local $mCd = StringRegExp($headerText, '(?i)Content-Disposition:[^\r\n]+', 3)
+		If IsArray($mCd) And UBound($mCd) > 0 Then $g_netHeadFilename = _NetHeadFilenameFromText($mCd[UBound($mCd) - 1])
+
 		; Check for Accept-Ranges: bytes.
 		If StringInStr($headerText, 'Accept-Ranges:', 2) And StringInStr($headerText, 'bytes', 2) Then
 			Return SetError(0, $status, True)
 		EndIf
 	EndIf
 	Return SetError(0, $status, False)
+EndFunc
+
+; Extract the filename from a Content-Disposition header value. Supports
+; both the plain "filename=" parameter (quoted or bare) and the RFC 5987
+; extended notation "filename*=UTF-8''percent-encoded" (which wins when
+; both are present). Invalid file-name characters are replaced with '_'.
+; Returns '' when the header carries no usable filename.
+Func _NetHeadFilenameFromText($text)
+	Local $name = ''
+	Local $m = 0
+	Local $i = 0
+	; RFC 5987 extended notation: filename*=charset'lang'value (percent-encoded).
+	$m = StringRegExp($text, "(?i)filename\*\s*=\s*([^']*)'([^']*)'([^\r\n;]+)", 1)
+	If Not @error And UBound($m) > 2 Then
+		$name = _NetPercentDecode(StringStripWS($m[2], 3))
+	EndIf
+	If $name = '' Then
+		; Plain notation: filename="value" or filename=value. Every occurrence
+		; is scanned and the first non-empty value wins, so a malformed
+		; filename="" cannot shadow a later valid filename= (the bare pattern
+		; would otherwise match the empty quotes as the file name).
+		$m = StringRegExp($text, '(?i)filename\s*=\s*"([^"]+)"', 3)
+		If Not @error Then
+			For $i = 0 To UBound($m) - 1
+				If StringStripWS($m[$i], 3) <> '' Then
+					$name = StringStripWS($m[$i], 3)
+					ExitLoop
+				EndIf
+			Next
+		EndIf
+		If $name = '' Then
+			; Bare value: quote characters are excluded so a malformed
+			; filename="" is skipped instead of being taken as the name.
+			$m = StringRegExp($text, '(?i)filename\s*=\s*([^"\s;]+)', 3)
+			If Not @error Then
+				For $i = 0 To UBound($m) - 1
+					If StringStripWS($m[$i], 3) <> '' Then
+						$name = StringStripWS($m[$i], 3)
+						ExitLoop
+					EndIf
+				Next
+			EndIf
+		EndIf
+	EndIf
+	If $name = '' Then Return ''
+	$name = StringRegExpReplace($name, '[\\:*?"<>|]', '_')
+	Return $name
+EndFunc
+
+; Percent-decode a string ("%20" -> space). The bytes are interpreted as
+; UTF-8 and converted to the AutoIt (UTF-16) string, so non-ASCII filenames
+; (e.g. Chinese) come out correctly. Invalid escapes are kept as-is.
+Func _NetPercentDecode($s)
+	Local $bytes[0]
+	Local $n = 0
+	Local $i = 1
+	Local $len = StringLen($s)
+	Local $c = ''
+	Local $hex = ''
+	While $i <= $len
+		$c = StringMid($s, $i, 1)
+		If $c = '%' And $i + 2 <= $len Then
+			$hex = StringMid($s, $i + 1, 2)
+			If StringRegExp($hex, '^[0-9a-fA-F]{2}$') Then
+				$n += 1
+				ReDim $bytes[$n]
+				$bytes[$n - 1] = Dec($hex)
+				$i += 3
+				ContinueLoop
+			EndIf
+		EndIf
+		; A plain character: encode it as UTF-8 bytes (only ASCII can appear
+		; here unescaped in a well-formed Content-Disposition value).
+		$n += 1
+		ReDim $bytes[$n]
+		$bytes[$n - 1] = Asc($c)
+		$i += 1
+	WEnd
+	If $n = 0 Then Return ''
+	Return _NetUtf8BytesToString($bytes)
+EndFunc
+
+; Convert an array of byte values (UTF-8 encoded) to an AutoIt string.
+; Multi-byte UTF-8 sequences are combined into the matching UTF-16 code
+; point; invalid sequences fall back to the raw byte as a character.
+Func _NetUtf8BytesToString($bytes)
+	Local $s = ''
+	Local $n = UBound($bytes)
+	Local $i = 0
+	Local $b = 0
+	Local $cp = 0
+	While $i < $n
+		$b = $bytes[$i]
+		If $b < 128 Then
+			$s &= Chr($b)
+			$i += 1
+		ElseIf $b >= 194 And $b <= 223 And $i + 1 < $n Then
+			; 2-byte sequence: 110xxxxx 10xxxxxx
+			$cp = BitOR(($b - 192) * 64, BitAND($bytes[$i + 1] - 128, 63))
+			$s &= Chr($cp)
+			$i += 2
+		ElseIf $b >= 224 And $b <= 239 And $i + 2 < $n Then
+			; 3-byte sequence: 1110xxxx 10xxxxxx 10xxxxxx
+			$cp = BitOR(($b - 224) * 4096, ($bytes[$i + 1] - 128) * 64, BitAND($bytes[$i + 2] - 128, 63))
+			$s &= Chr($cp)
+			$i += 3
+		ElseIf $b >= 240 And $b <= 244 And $i + 3 < $n Then
+			; 4-byte sequence: 11110xxx ... -> UTF-16 surrogate pair
+			$cp = ($b - 240) * 262144 + ($bytes[$i + 1] - 128) * 4096 + ($bytes[$i + 2] - 128) * 64 + BitAND($bytes[$i + 3] - 128, 63)
+			$cp -= 65536
+			$s &= Chr(0xD800 + BitShift($cp, 10))
+			$s &= Chr(0xDC00 + BitAND($cp, 1023))
+			$i += 4
+		Else
+			; Invalid byte: keep it as-is so nothing is lost silently.
+			$s &= Chr($b)
+			$i += 1
+		EndIf
+	WEnd
+	Return $s
 EndFunc
 
 ; Header capture callback for HEAD requests. Appends header bytes to the
@@ -676,11 +804,11 @@ Func _NetCurlHeaderCb()
 	Return $g_curlHeaderCb
 EndFunc
 
-; Path of the sidecar progress file for $file, e.g. "foo.zip.gitdownloader".
+; Path of the sidecar progress file for $file, e.g. "foo.zip.gdownloader".
 ; It stores the per-segment byte counts so a later process can resume a
 ; download that was interrupted (cancel, crash, reboot).
 Func _NetSegProgressFile($file)
-	Return $file & '.gitdownloader'
+	Return $file & '.gdownloader'
 EndFunc
 
 ; Persist the per-segment progress of the last attempt to the sidecar file.
@@ -749,7 +877,7 @@ EndFunc
 ; $g_netSegResume*. Returns the target file path on success, or '' when
 ; nothing is resumable (stale progress files are removed along the way).
 Func _NetSegProgressFind($dir)
-	Local $search = FileFindFirstFile($dir & '*.gitdownloader')
+	Local $search = FileFindFirstFile($dir & '*.gdownloader')
 	Local $pf = ''
 	Local $target = ''
 	Local $size = 0
@@ -763,7 +891,7 @@ Func _NetSegProgressFind($dir)
 		; ends with a backslash, so do not add another one.
 		$pf = $dir & $pf
 		; The target file is the progress file without its suffix.
-		$target = StringTrimRight($pf, StringLen('.gitdownloader'))
+		$target = StringTrimRight($pf, StringLen('.gdownloader'))
 		$size = Number(IniRead($pf, 'Progress', 'Size', '0'))
 		If $size > 0 And FileExists($target) And FileGetSize($target) = $size Then
 			If _NetSegProgressRead($pf, $size, $g_downloadSegments) Then

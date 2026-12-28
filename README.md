@@ -1,37 +1,37 @@
-# GitDownloader
+# GDownloader
 
-GitDownloader 是一个纯下载器。
+GDownloader 是一个纯下载器。
 内置 GitHub 下载加速代理（4 个节点下拉选择）、自定义加速代理，以及下载网络代理（HTTP/SOCKS5）。
 
 ## 特点
 
 
 * **拖放地址识别**：把下载地址拖放到窗口上，自动识别并填入"下载地址"输入框；拖入本地文件会提示只支持下载地址；**下载进行中不接受新的拖拽地址**（提示等待完成或暂停）
-* 下载路径输入框：固定的下载文件夹（默认为 `GitDownloader.exe` 所在目录），文件名从下载地址自动推导；右侧"浏览"按钮可打开文件夹选择对话框，选中后立即保存配置
+* 下载路径输入框：固定的下载文件夹（默认为 `GDownloader.exe` 所在目录），文件名从下载地址自动推导；右侧"浏览"按钮可打开文件夹选择对话框，选中后立即保存配置
 * **文件名称可编辑**："文件名称"输入框默认填入从下载地址推导的文件名，可自由修改（如下载地址以 `/download` 结尾、推导不出有效文件名时）；点"开始"时校验文件名非空且不含非法字符（`\ / : * ? " < > |`）
 * 下载网络代理：可勾选"下载网络代理"并填写代理地址（HTTP 或 SOCKS5，如 `http://127.0.0.1:7890`、`socks5://127.0.0.1:1080`），下载的所有连接（探测、单连接、分段）都走该代理；不勾选则直连。与加速代理相互独立，可同时使用
 * 加速下载：可勾选"使用内置加速代理"并在下拉框中选择 1 个内置的 GitHub 下载加速代理（gh-proxy.com 提供的 4 个节点）改写 GitHub 下载链接，加快下载速度，失败时回退直连；也可勾选"自定义加速代理"填写自己的地址。两个选项相互独立：只勾内置用下拉框选中的那个，只勾自定义只用自定义的，都勾则自定义的优先。仅加速 GitHub 下载
 
-* 断点续传：分段下载失败或暂停后，重试时自动从断点继续；程序重启后，在下载文件夹中发现未完成的分段下载（进度文件 `<文件名>.gitdownloader`）时，用相同的下载地址点"开始"即从断点继续；单连接下载（小文件）不支持续传，暂停后从头下载。失败自动重试（默认 2 次）
+* 断点续传：分段下载失败或暂停后，重试时自动从断点继续；程序重启后，在下载文件夹中发现未完成的分段下载（进度文件 `<文件名>.gdownloader`）时，用相同的下载地址点"开始"即从断点继续；单连接下载（小文件）不支持续传，暂停后从头下载。失败自动重试（默认 2 次）
 * **文件大小探测**：输入下载地址后自动探测文件大小（HEAD 请求，防抖 600ms），显示在"文件大小"行；每次下载前也会再探测一次并显示在进度区。服务器不返回大小或探测失败时不影响下载（大小留空，进度区回退为"已下载量 + 速度"）
 * 中文/英文内置，按系统界面语言自动选择（`--lang=en` / `--lang=zh` 可强制）
-* 日志文件 `gitdownloader.log`
+* 日志文件 `gdownloader.log`
 
 ## 目录结构
 
 ```
-GitDownloader/
+GDownloader/
   README.md
-  build.ps1                 ; 构建脚本（清理 build/、编译、输出 GitDownloader.exe）
-  gitdownloader.ico         ; 应用图标（源文件）
+  build.ps1                 ; 构建脚本（清理 build/、编译、输出 GDownloader.exe）
+  gdownloader.ico         ; 应用图标（源文件）
   trunk/win32/
-    GitDownloader.au3       ; 入口脚本（全局变量、Main）
-    gitdownloader.ico       ; 应用图标（编译时由 build.ps1 嵌入 exe）
+    GDownloader.au3       ; 入口脚本（全局变量、Main）
+    gdownloader.ico       ; 应用图标（编译时由 build.ps1 嵌入 exe）
     include/                ; 按功能拆分的模块
       lang.au3              ; 语言检测与翻译
       log.au3               ; 日志、错误提示、退出
       helpers.au3           ; 路径/URL 辅助函数
-      config.au3            ; 配置读写（gitdownloader.ini）
+      config.au3            ; 配置读写（gdownloader.ini）
       net.au3               ; 网络层（libcurl：下载、分段下载与断点续传、HEAD 探测）
       accel.au3             ; 加速下载链接（内置 GitHub 下载加速代理、自定义加速代理）
       download.au3          ; 下载窗口、拖放识别与下载执行
@@ -42,8 +42,8 @@ GitDownloader/
 
 ## 快速开始
 
-1. 编译 `trunk/win32/GitDownloader.au3`，得到 `GitDownloader.exe`。
-2. 运行 `GitDownloader.exe`。
+1. 编译 `trunk/win32/GDownloader.au3`，得到 `GDownloader.exe`。
+2. 运行 `GDownloader.exe`。
 3. 填写**下载地址**（或把地址拖放到窗口上），确认**文件名称**（默认从地址推导，可修改）和**存储路径**（默认为 exe 所在目录，可点"浏览"选择其他文件夹）。
 4. 可选：勾选"下载网络代理"填写代理地址，和/或勾选"下载加速代理"（内置节点下拉选择）和/或"自定义下载加速代理"。
 5. 点"开始"下载。下载中可点"暂停"，暂停后点"开始"继续；下载中也可点"打开文件夹"查看下载目录。
@@ -58,14 +58,14 @@ GitDownloader/
 
 ## 配置
 
-配置文件为 `GitDownloader.exe` 同目录下的 `gitdownloader.ini`，首次启动时自动创建（写入默认值，下载路径初始化为 exe 所在目录），点"开始"或通过"浏览"选择下载文件夹时自动保存。
+配置文件为 `GDownloader.exe` 同目录下的 `gdownloader.ini`，首次启动时自动创建（写入默认值，下载路径初始化为 exe 所在目录），点"开始"或通过"浏览"选择下载文件夹时自动保存。
 
 ### `[Internet]`
 
 | 键 | 默认值 | 说明 |
 | --- | --- | --- |
 | `DownloadPath` | exe 所在目录 | 下载存储文件夹；首次启动时写入 exe 所在目录；留空也表示 exe 所在目录 |
-| `UserAgent` | `GitDownloader/1.0` | 下载请求的 User-Agent |
+| `UserAgent` | `GDownloader/1.0` | 下载请求的 User-Agent |
 | `DownloadRetries` | `2` | 下载失败后的重试次数（总尝试次数 = 重试次数 + 1） |
 | `DownloadSegments` | `4` | 分段并行下载的分段数；`1` = 禁用分段（单连接下载） |
 | `SegmentThreshold` | `10485760` | 小于此字节数（默认 10 MB）的文件不分段，始终单连接下载 |
@@ -107,6 +107,6 @@ GitDownloader/
 .\build.ps1
 ```
 
-生成的 `GitDownloader.exe` 输出到 `build/` 目录。
+生成的 `GDownloader.exe` 输出到 `build/` 目录。
 
 > 源码包含中文，必须保存为 **UTF-8 with BOM**。

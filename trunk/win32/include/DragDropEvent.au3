@@ -4,7 +4,7 @@
 ;            Provide 4 message: $WM_DRAGENTER, $WM_DRAGOVER, $WM_DRAGLEAVE, and $WM_DROP
 ; Author   : Ward (https://www.autoitscript.com/forum/topic/138372-dragdropevent-udf-handle-ole-dragdrop-event/)
 ;
-; Local fixes applied in GitDownloader (2026-12-21):
+; Local fixes applied in GDownloader (2026-12-21):
 ;   1. DragDropEvent_Startup(): the original version check `@AutoItVersion < "3.3.8.0"`
 ;      is a string comparison and wrongly fails on 3.3.10+ ("3.3.18.0" < "3.3.8.0" is
 ;      true), making the script exit at startup. Now compared numerically.

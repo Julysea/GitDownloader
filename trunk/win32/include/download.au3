@@ -2,7 +2,7 @@
 ; ---------------------------------------------------------------------------
 ; Download window and download execution
 ;
-; The single window of GitDownloader: download URL input, fixed download
+; The single window of GDownloader: download URL input, fixed download
 ; folder input, accelerator options, progress display and the Start/Pause
 ; control. A download URL dropped onto the window is recognized and filled
 ; into the URL field (drag & drop).
@@ -106,7 +106,7 @@ EndFunc
 Func _DlHandleDrop($text)
 	If $g_dlState = 'running' Then
 		LogW('Drop rejected: a download is running (' & StringLeft($text, 200) & ')')
-		MsgBox($MB_ICONINFORMATION, 'GitDownloader', T('A download is running; new URLs are not accepted until it finishes or is paused.', '下载进行中，完成或暂停前不接受新的下载地址。'))
+		MsgBox($MB_ICONINFORMATION, 'GDownloader', T('A download is running; new URLs are not accepted until it finishes or is paused.', '下载进行中，完成或暂停前不接受新的下载地址。'))
 		Return True
 	EndIf
 
@@ -114,7 +114,7 @@ Func _DlHandleDrop($text)
 
 	If $url = '' Then
 		LogW('Dropped item is not a download URL: ' & StringLeft($text, 200))
-		MsgBox($MB_ICONINFORMATION, 'GitDownloader', $g_tDropNotUrl)
+		MsgBox($MB_ICONINFORMATION, 'GDownloader', $g_tDropNotUrl)
 		Return True
 	EndIf
 
@@ -267,16 +267,72 @@ Func _DlLiveProbe($url)
 
 	; Apply only when the URL field still holds the probed URL.
 	If StringStripWS(GUICtrlRead($g_dlEdtUrl), 3) = $url Then
-		If $err = 0 And $g_netHeadSize > 0 Then
+		If $err = 0 Then
 			$g_dlProbedUrl = $url
-			$g_dlProbedSize = $g_netHeadSize
-			LogW('Live size probe: ' & $g_netHeadSize & ' bytes')
+			If $g_netHeadSize > 0 Then
+				$g_dlProbedSize = $g_netHeadSize
+				LogW('Live size probe: ' & $g_netHeadSize & ' bytes')
+			Else
+				$g_dlProbedSize = 0
+			EndIf
+			; Content-Disposition filename: the server's own name for the
+			; file, more reliable than the URL-derived one (e.g. for
+			; .../file.zip/download links). Applied by _DlUpdateFileName
+			; unless the user has edited the field.
+			$g_dlProbedFilename = $g_netHeadFilename
+			If $g_dlProbedFilename <> '' Then LogW('Live probe filename (Content-Disposition): ' & $g_dlProbedFilename)
 		Else
 			$g_dlProbedUrl = ''
 			$g_dlProbedSize = 0
+			$g_dlProbedFilename = ''
 		EndIf
 		_DlUpdateFileName()
 	EndIf
+EndFunc
+
+; Run the pending live probe now (if any) and handle a window close during
+; it. Shared by the debounced path (600 ms of a stable URL) and the immediate
+; path (a pasted or dropped URL is complete at once, no need to wait).
+; While the probe is in flight the file name and size fields show a
+; "detecting" placeholder (see _DlShowDetecting / _DlHideDetecting).
+Func _DlFireProbe()
+	Local $probeUrl = $g_dlProbePendingUrl
+	$g_dlProbePendingUrl = ''
+	_DlShowDetecting()
+	_DlLiveProbe($probeUrl)
+	_DlHideDetecting()
+	If $g_dlProbeAborted Then
+		; The window was closed during the probe: exit now.
+		_DlSaveProgressOnExit()
+		GUIDelete($g_dlForm)
+		$g_dlForm = 0
+		_ClearLinkRegistry()
+		okExit()
+	EndIf
+EndFunc
+
+; Show the "detecting" placeholder while a live probe is in flight: the file
+; name input gets the placeholder text in a grey (background-like) colour and
+; is disabled (the result is about to replace it, so typing would be lost);
+; the size label gets the same text (it is already grey). The placeholder is
+; recorded as the program's own value, so the user-edit detection does not
+; treat it as an edit.
+Func _DlShowDetecting()
+	_DlSetFileName($g_tDetecting)
+	GUICtrlSetColor($g_dlEdtFileName, 0x999999)
+	GUICtrlSetState($g_dlEdtFileName, $GUI_DISABLE)
+	GUICtrlSetData($g_dlFileSizeValue, $g_tDetecting)
+EndFunc
+
+; Leave the "detecting" state: the file name input is re-enabled, its colour
+; goes back to normal and the fields are refreshed from the current URL and
+; the probe result (see _DlUpdateFileName). Called when the probe finishes
+; and when the URL changes while a probe is pending (the placeholder no
+; longer belongs to the new URL).
+Func _DlHideDetecting()
+	GUICtrlSetState($g_dlEdtFileName, $GUI_ENABLE)
+	GUICtrlSetColor($g_dlEdtFileName, 0x000000)
+	_DlUpdateFileName()
 EndFunc
 
 ; Human-readable speed: "  ·  3.2 MB/s", or '' while the speed is unknown.
@@ -366,13 +422,13 @@ EndFunc
 
 ; Set the application icon on a window. The compiled exe carries the icon
 ; (embedded by build.ps1 via Aut2Exe /icon); GUISetIcon loads it from the exe
-; itself. Fallback: gitdownloader.ico next to the exe (or next to the script
+; itself. Fallback: gdownloader.ico next to the exe (or next to the script
 ; when running uncompiled). When neither works the window keeps the default
 ; AutoIt icon.
 Func _SetWindowIcon($form)
 	GUISetIcon(@ScriptFullPath, 0, $form)
 	If @error Then
-		Local $ico = @ScriptDir & '\gitdownloader.ico'
+		Local $ico = @ScriptDir & '\gdownloader.ico'
 		If FileExists($ico) Then GUISetIcon($ico, 0, $form)
 	EndIf
 EndFunc
@@ -405,7 +461,7 @@ EndFunc
 ; Main window
 ; ---------------------------------------------------------------------------
 
-; The single window of GitDownloader. It runs its own message loop and exits
+; The single window of GDownloader. It runs its own message loop and exits
 ; the program (okExit) on every close path; it never returns.
 Func ShowDownloadWindow()
 	Local $msg = 0
@@ -457,7 +513,7 @@ Func ShowDownloadWindow()
 	; Folder row: label left, input + browse button right (same line).
 	GUICtrlCreateLabel($g_tPathLabel, 12, 118, 76, 20)
 	$g_dlEdtPath = GUICtrlCreateInput($g_downloadPath, 92, 116, 330, 26)
-	GUICtrlSetTip($g_dlEdtPath, T('The fixed download folder. Leave empty to download into the folder of GitDownloader.exe. The file name is derived from the URL and can be edited in the file name field.', '固定的下载文件夹。留空则下载到 GitDownloader.exe 所在目录。文件名称从下载地址自动推导，可在"文件名称"框中修改。'))
+	GUICtrlSetTip($g_dlEdtPath, T('The fixed download folder. Leave empty to download into the folder of GDownloader.exe. The file name is derived from the URL and can be edited in the file name field.', '固定的下载文件夹。留空则下载到 GDownloader.exe 所在目录。文件名称从下载地址自动推导，可在"文件名称"框中修改。'))
 	$g_dlBrowseButton = GUICtrlCreateButton($g_tBrowseButton, 428, 116, $g_btnW, 26)
 	GUICtrlSetTip($g_dlBrowseButton, T('Select the download storage folder', '选择下载存储文件夹'))
 
@@ -506,7 +562,7 @@ Func ShowDownloadWindow()
 	GUICtrlSetState($g_dlOpenFileButton, $GUI_HIDE)
 	$g_dlOpenFolderButton = GUICtrlCreateButton($g_tOpenFolderButton, 302, 366, $g_btnW, 30, $WS_GROUP)
 	$g_dlStartButton = GUICtrlCreateButton($g_tStartButton, 428, 366, $g_btnW, 30, $WS_GROUP)
-	GUICtrlSetTip($g_dlOpenFolderButton, T('Open the download folder (the folder of GitDownloader.exe when no path is set)', '打开下载文件夹（未设置路径时为 GitDownloader.exe 所在目录）'))
+	GUICtrlSetTip($g_dlOpenFolderButton, T('Open the download folder (the folder of GDownloader.exe when no path is set)', '打开下载文件夹（未设置路径时为 GDownloader.exe 所在目录）'))
 	GUICtrlSetTip($g_dlStartButton, T('Start the download. While running it becomes Pause.', '开始下载。下载中变为"暂停"。'))
 	; The Open folder button is always visible; the window is closed via the
 	; title bar (or the X button) at any time.
@@ -555,28 +611,43 @@ Func ShowDownloadWindow()
 		; size probe is scheduled (debounced, see below).
 		Local $urlNow = StringStripWS(GUICtrlRead($g_dlEdtUrl), 3)
 		If $urlNow <> $g_dlLastUrlText Then
+			; Paste/drop detection: a jump of more than 10 characters in one
+			; loop pass means the whole URL arrived at once (Ctrl+V or a drag
+			; & drop), not typed character by character. Such a URL is complete
+			; the moment it lands, so the probe fires immediately instead of
+			; waiting for the debounce.
+			Local $urlJump = StringLen($urlNow) - StringLen($g_dlLastUrlText)
 			$g_dlLastUrlText = $urlNow
 			_DlHideOpenFile()
-			_DlUpdateFileName()
+			; A new URL invalidates the previous probe: its size and
+			; Content-Disposition filename no longer belong to this URL.
+			$g_dlProbedUrl = ''
+			$g_dlProbedSize = 0
+			$g_dlProbedFilename = ''
+			; A new URL also resets the "user edited" flag: the field is
+			; about to be re-filled from the new URL, and any later probe
+			; result may overwrite it again.
+			$g_dlFileNameEdited = False
+			; If the previous probe is still showing its placeholder (the
+			; field is disabled), leave that state first so the new derived
+			; name is visible and editable.
+			_DlHideDetecting()
 			$g_dlProbePendingUrl = $urlNow
 			$g_dlProbeTimer = TimerInit()
+			If $urlJump > 10 Then _DlFireProbe()
 		EndIf
+		; User edit detection: when the file name input differs from the last
+		; value the program wrote, the user is editing it. Remember that so
+		; the live probe's Content-Disposition filename does not overwrite
+		; the user's choice (see _DlLiveProbe). A URL change resets the flag
+		; (a new URL means a new derived name is expected).
+		Local $fnNow = GUICtrlRead($g_dlEdtFileName)
+		If $fnNow <> $g_dlFileNameLastSet Then $g_dlFileNameEdited = True
 		; Debounced live size probe: once the URL has been stable for 600 ms,
 		; probe the file size (HEAD) so it shows up next to the file name
-		; input before the download starts.
-		If $g_dlProbePendingUrl <> '' And TimerDiff($g_dlProbeTimer) >= 600 Then
-			Local $probeUrl = $g_dlProbePendingUrl
-			$g_dlProbePendingUrl = ''
-			_DlLiveProbe($probeUrl)
-			If $g_dlProbeAborted Then
-				; The window was closed during the probe: exit now.
-				_DlSaveProgressOnExit()
-				GUIDelete($g_dlForm)
-				$g_dlForm = 0
-				_ClearLinkRegistry()
-				okExit()
-			EndIf
-		EndIf
+		; input before the download starts. A pasted/dropped URL skips the
+		; wait (see _DlFireProbe above).
+		If $g_dlProbePendingUrl <> '' And TimerDiff($g_dlProbeTimer) >= 600 Then _DlFireProbe()
 		If $msg = 0 Then
 			Sleep(20)
 			ContinueLoop
@@ -704,7 +775,7 @@ EndFunc
 Func _DlOpenFile()
 	If $g_dlLastFile = '' Then Return
 	If Not FileExists($g_dlLastFile) Then
-		MsgBox($MB_ICONWARNING, 'GitDownloader', T('The downloaded file no longer exists:', '下载的文件已不存在：') & @CRLF & $g_dlLastFile)
+		MsgBox($MB_ICONWARNING, 'GDownloader', T('The downloaded file no longer exists:', '下载的文件已不存在：') & @CRLF & $g_dlLastFile)
 		_DlHideOpenFile()
 		Return
 	EndIf
@@ -722,17 +793,31 @@ Func _DlHideOpenFile()
 EndFunc
 
 ; Refresh the file name input and the size label from the current URL: the
-; derived file name overwrites the input (the user may edit it afterwards;
-; the next URL change re-derives it), and the size label shows the probed
-; size when the probe belongs to this URL ($g_dlProbedUrl). Called when the
-; URL field changes, when a download starts (see _DlStartDownload) and when
-; the HEAD probe of the running download finishes (see _DlRunDownload).
+; derived file name overwrites the input, and the size label shows the probed
+; size when the probe belongs to this URL ($g_dlProbedUrl). A server-provided
+; name (Content-Disposition of the probe for this URL) is preferred over the
+; URL-derived one, but only while the user has not edited the field (a manual
+; edit is never overwritten by an automatic update). Called when the URL field
+; changes, when the live probe finishes (see _DlLiveProbe) and when the HEAD
+; probe of the running download finishes (see _DlRunDownload).
 Func _DlUpdateFileName()
 	Local $url = StringStripWS(GUICtrlRead($g_dlEdtUrl), 3)
-	GUICtrlSetData($g_dlEdtFileName, _DlFileNameFromUrl($url))
+	Local $name = _DlFileNameFromUrl($url)
+	; Prefer the server-provided name when the probe belongs to this URL and
+	; the user has not edited the field.
+	If Not $g_dlFileNameEdited And $url <> '' And $url = $g_dlProbedUrl And $g_dlProbedFilename <> '' Then $name = $g_dlProbedFilename
+	_DlSetFileName($name)
 	Local $sizeText = ''
 	If $url <> '' And $url = $g_dlProbedUrl And $g_dlProbedSize > 0 Then $sizeText = FormatFileSize($g_dlProbedSize)
 	GUICtrlSetData($g_dlFileSizeValue, $sizeText)
+EndFunc
+
+; Write $name into the file name input and remember it as the last value the
+; program set, so the message loop can tell a user edit apart from its own
+; writes (and so a later automatic update knows the field is still "ours").
+Func _DlSetFileName($name)
+	$g_dlFileNameLastSet = $name
+	GUICtrlSetData($g_dlEdtFileName, $name)
 EndFunc
 
 ; Save the download progress on exit (called when the window is closed while
@@ -767,20 +852,20 @@ Func _DlStartDownload()
 
 	; -- Validate ---------------------------------------------------------------
 	If $url = '' Then
-		MsgBox($MB_ICONWARNING, 'GitDownloader', T('Please enter the download URL.', '请填写下载地址。'))
+		MsgBox($MB_ICONWARNING, 'GDownloader', T('Please enter the download URL.', '请填写下载地址。'))
 		Return
 	EndIf
 	If Not StringRegExp($url, '(?i)^https?://') Then
-		MsgBox($MB_ICONWARNING, 'GitDownloader', T('The download URL must start with http:// or https://', '下载地址必须以 http:// 或 https:// 开头'))
+		MsgBox($MB_ICONWARNING, 'GDownloader', T('The download URL must start with http:// or https://', '下载地址必须以 http:// 或 https:// 开头'))
 		Return
 	EndIf
 	If $dir = '' Then $dir = '@ScriptDir'
 	If GUICtrlRead($g_dlChkProxy) = $GUI_CHECKED And StringStripWS(GUICtrlRead($g_dlEdtProxy), 3) = '' Then
-		MsgBox($MB_ICONWARNING, 'GitDownloader', T('Please enter the download proxy address, e.g. http://127.0.0.1:7890 or socks5://127.0.0.1:1080.', '请填写下载代理地址，例如 http://127.0.0.1:7890 或 socks5://127.0.0.1:1080。'))
+		MsgBox($MB_ICONWARNING, 'GDownloader', T('Please enter the download proxy address, e.g. http://127.0.0.1:7890 or socks5://127.0.0.1:1080.', '请填写下载代理地址，例如 http://127.0.0.1:7890 或 socks5://127.0.0.1:1080。'))
 		Return
 	EndIf
 	If GUICtrlRead($g_dlChkAccelCustom) = $GUI_CHECKED And StringStripWS(GUICtrlRead($g_dlEdtAccelCustom), 3) = '' Then
-		MsgBox($MB_ICONWARNING, 'GitDownloader', T('Please enter the custom accelerator address, e.g. https://gh.example.com/', '请填写自定义加速代理地址，例如 https://gh.example.com/'))
+		MsgBox($MB_ICONWARNING, 'GDownloader', T('Please enter the custom accelerator address, e.g. https://gh.example.com/', '请填写自定义加速代理地址，例如 https://gh.example.com/'))
 		Return
 	EndIf
 
@@ -788,13 +873,13 @@ Func _DlStartDownload()
 	Local $fullDir = ResolveDir($dir)
 	If Not FolderExists($fullDir) Then
 		If Not DirCreate($fullDir) Then
-			MsgBox($MB_ICONWARNING, 'GitDownloader', T('Could not create the download folder:', '无法创建下载文件夹：') & @CRLF & $fullDir)
+			MsgBox($MB_ICONWARNING, 'GDownloader', T('Could not create the download folder:', '无法创建下载文件夹：') & @CRLF & $fullDir)
 			Return
 		EndIf
 		LogW('Created download folder: ' & $fullDir)
 	EndIf
 	If Not IsDirWritable($fullDir) Then
-		MsgBox($MB_ICONWARNING, 'GitDownloader', T('The download folder is not writable:', '下载文件夹不可写：') & @CRLF & $fullDir)
+		MsgBox($MB_ICONWARNING, 'GDownloader', T('The download folder is not writable:', '下载文件夹不可写：') & @CRLF & $fullDir)
 		Return
 	EndIf
 
@@ -803,11 +888,11 @@ Func _DlStartDownload()
 	; it in (the URL may carry no usable name, e.g. a .../download link).
 	$name = StringStripWS(GUICtrlRead($g_dlEdtFileName), 3)
 	If $name = '' Then
-		MsgBox($MB_ICONWARNING, 'GitDownloader', T('Please enter the file name to save the download as.', '请填写保存的文件名。'))
+		MsgBox($MB_ICONWARNING, 'GDownloader', T('Please enter the file name to save the download as.', '请填写保存的文件名。'))
 		Return
 	EndIf
 	If StringRegExp($name, '[\\/:*?"<>|]') Then
-		MsgBox($MB_ICONWARNING, 'GitDownloader', T('The file name contains invalid characters: \ / : * ? " < > |', '文件名包含非法字符：\ / : * ? " < > |'))
+		MsgBox($MB_ICONWARNING, 'GDownloader', T('The file name contains invalid characters: \ / : * ? " < > |', '文件名包含非法字符：\ / : * ? " < > |'))
 		Return
 	EndIf
 	$g_downloadFile = $fullDir & $name
@@ -879,7 +964,7 @@ Func _DlStartDownload()
 				FileDelete($g_downloadFile)
 			EndIf
 		EndIf
-		ShowLinkMessage('GitDownloader', T('Could not download the file:', '无法下载文件：') & @CRLF & $url & @CRLF & @CRLF & T('Error code: ', '错误代码：') & $downloadError & @CRLF & T('Attempts: ', '尝试次数：') & $maxAttempts, True)
+		ShowLinkMessage('GDownloader', T('Could not download the file:', '无法下载文件：') & @CRLF & $url & @CRLF & @CRLF & T('Error code: ', '错误代码：') & $downloadError & @CRLF & T('Attempts: ', '尝试次数：') & $maxAttempts, True)
 		; Back to the main window: unlock the settings so the proxy/URL can
 		; be corrected, and return to the idle state (Start begins a new run).
 		_DlLockSettings(False)
@@ -948,6 +1033,12 @@ Func _DlRunDownload($url, ByRef $remoteSize, ByRef $useSegmented, ByRef $segResu
 		If $g_netHeadSize > 0 Then
 			$remoteSize = $g_netHeadSize
 			$g_dlProbedSize = $g_netHeadSize
+			; Keep the probe state consistent with the live probe: the
+			; Content-Disposition filename (if any) belongs to this URL.
+			; _DlUpdateFileName only applies it when the user has not edited
+			; the field, so an in-progress download is never renamed behind
+			; the user's back.
+			$g_dlProbedFilename = $g_netHeadFilename
 			_DlUpdateFileName()
 			LogW('File size from HEAD request: ' & $remoteSize & ' bytes')
 		Else
@@ -981,7 +1072,7 @@ Func _DlRunDownload($url, ByRef $remoteSize, ByRef $useSegmented, ByRef $segResu
 
 	; Notify the user if there's a partial download but it cannot be resumed.
 	If Not $segResume And FileExists($g_downloadFile) And FileGetSize($g_downloadFile) > 0 Then
-		MsgBox($MB_ICONINFORMATION, 'GitDownloader', T('The previous download cannot be resumed. The download will start from the beginning.', '之前的下载无法断点续传，将从头开始下载。'))
+		MsgBox($MB_ICONINFORMATION, 'GDownloader', T('The previous download cannot be resumed. The download will start from the beginning.', '之前的下载无法断点续传，将从头开始下载。'))
 	EndIf
 
 	; -- Retry loop --------------------------------------------------------------

@@ -1,4 +1,4 @@
-# GitDownloader build script
+# GDownloader build script
 # Cleans build/ directory, compiles from source, and copies exe to build/
 #
 # Usage (PowerShell):
@@ -11,9 +11,9 @@
 $ErrorActionPreference = 'Stop'
 
 $scriptDir = Split-Path $MyInvocation.MyCommand.Path -Parent
-$sourcePath = Join-Path $scriptDir 'trunk\win32\GitDownloader.au3'
+$sourcePath = Join-Path $scriptDir 'trunk\win32\GDownloader.au3'
 $buildDir = Join-Path $scriptDir 'build'
-$exePath = Join-Path $buildDir 'GitDownloader.exe'
+$exePath = Join-Path $buildDir 'GDownloader.exe'
 
 # AutoIt compiler path — change this to your AutoIt installation
 # Try common AutoIt installation paths
@@ -49,7 +49,7 @@ if (Test-Path $buildDir) { Remove-Item $buildDir -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
 
 # Step 2: Compile (embed the application icon)
-$iconPath = Join-Path $scriptDir 'trunk\win32\gitdownloader.ico'
+$iconPath = Join-Path $scriptDir 'trunk\win32\gdownloader.ico'
 if (-not (Test-Path $iconPath)) {
     Write-Error "Icon file not found: $iconPath"
     exit 1

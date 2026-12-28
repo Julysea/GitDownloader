@@ -25,7 +25,7 @@ Func FolderExists($path)
 EndFunc
 
 Func IsDirWritable($dir)
-	Local $test = $dir & '.gitdownloader_write_test.tmp'
+	Local $test = $dir & '.gdownloader_write_test.tmp'
 	Local $h = FileOpen($test, 2)
 	If $h = -1 Then Return False
 	FileClose($h)
