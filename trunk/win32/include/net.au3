@@ -524,7 +524,9 @@ EndFunc
 ; (-1 when the server did not send Content-Length).
 ; Returns True when the response has "Accept-Ranges: bytes".
 ; Returns False with SetError on transport failure.
-Func _NetHeadRequest($url)
+; $timeout: connection timeout in seconds (default 30; the live probe uses
+; a shorter one so a dead server does not keep the window busy).
+Func _NetHeadRequest($url, $timeout = 30)
 	Local $hCurl = 0
 	Local $hMulti = 0
 	Local $tErr = DllStructCreate('char[512]')
@@ -557,7 +559,7 @@ Func _NetHeadRequest($url)
 	_NetCurlSetOpt($hCurl, $CURLOPT_FOLLOWLOCATION, 'long', 1)
 	_NetCurlSetOpt($hCurl, $CURLOPT_MAXREDIRS, 'long', 10)
 	_NetCurlSetOpt($hCurl, $CURLOPT_NOSIGNAL, 'long', 1)
-	_NetCurlSetOpt($hCurl, $CURLOPT_CONNECTTIMEOUT, 'long', 30)
+	_NetCurlSetOpt($hCurl, $CURLOPT_CONNECTTIMEOUT, 'long', $timeout)
 	_NetCurlSetOpt($hCurl, $CURLOPT_SSL_VERIFYPEER, 'long', 1)
 	_NetCurlSetOpt($hCurl, $CURLOPT_SSL_VERIFYHOST, 'long', 2)
 	_NetCurlSetOpt($hCurl, $CURLOPT_PROTOCOLS_STR, 'str', 'http,https')

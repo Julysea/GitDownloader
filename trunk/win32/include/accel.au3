@@ -178,17 +178,17 @@ EndFunc
 ; Probe Range support / Content-Length for $url through the first available
 ; accelerator, falling back to the direct URL. Sets $g_netHeadSize like
 ; _NetHeadRequest. Returns True when the probed URL supports Range requests.
-Func _AccelHeadRequest($url)
+Func _AccelHeadRequest($url, $timeout = 30)
 	Local $list = 0
 	Local $ok = False
 
 	If _AccelIsGithubUrl($url) Then
 		$list = _AccelBuildList()
 		If UBound($list) > 0 Then
-			$ok = _NetHeadRequest(_AccelWrapUrl($url, $list[0]))
+			$ok = _NetHeadRequest(_AccelWrapUrl($url, $list[0]), $timeout)
 			If Not @error And $ok Then Return True
 			LogW('[WARN] Accelerator HEAD probe failed (' & $list[0] & '), probing the direct URL')
 		EndIf
 	EndIf
-	Return _NetHeadRequest($url)
+	Return _NetHeadRequest($url, $timeout)
 EndFunc

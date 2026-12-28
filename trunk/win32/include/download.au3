@@ -121,12 +121,11 @@ Func _DlHandleDrop($text)
 	GUICtrlSetData($g_dlEdtUrl, $url)
 	LogW('Dropped download URL recognized: ' & $url)
 
-	; Reset the previous download's state: hide the progress area and the
+	; Reset the previous download's state: hide the progress value/bar and the
 	; "Open file" button, so the window shows a clean "ready" state for the
 	; new URL (the progress area reappears when Start is clicked, see
-	; _DlStartDownload).
+	; _DlStartDownload). The "Progress:" label stays visible.
 	_DlHideOpenFile()
-	GUICtrlSetState($g_dlProgressLabel, $GUI_HIDE)
 	GUICtrlSetState($g_dlCompleteValue, $GUI_HIDE)
 	GUICtrlSetState($g_dlProgress, $GUI_HIDE)
 	Return True
@@ -235,6 +234,48 @@ Func _ProbePumpHook($msg)
 		$g_dlPauseRequested = True
 		$g_netPause = True
 		$g_netAbort = True
+	EndIf
+EndFunc
+
+; Pump hook for the live size probe (see _DlLiveProbe): closing the window
+; during the probe aborts it and sets $g_dlProbeAborted, so the message loop
+; exits right after the probe returns.
+Func _LiveProbePumpHook($msg)
+	If $msg = $GUI_EVENT_CLOSE Then
+		LogW('Download window closed during the live size probe; aborting')
+		$g_netAbort = True
+		$g_dlProbeAborted = True
+	EndIf
+EndFunc
+
+; Live size probe: HEAD request for $url while the user types the URL, so
+; the file size shows up next to the file name input before the download
+; starts. The result is only applied when the URL field still holds $url
+; (the user may have changed it meanwhile). The probe pumps GUI messages
+; (see _NetHeadRequest), so the window stays responsive; closing the window
+; aborts it ($g_dlProbeAborted). A failed probe or a server without
+; Content-Length simply leaves the size label empty.
+Func _DlLiveProbe($url)
+	Local $err = 0
+
+	$g_netAbort = False
+	$g_pumpGuiHook = '_LiveProbePumpHook'
+	_AccelHeadRequest($url, 8)
+	$err = @error
+	$g_pumpGuiHook = ''
+	If $g_dlProbeAborted Then Return
+
+	; Apply only when the URL field still holds the probed URL.
+	If StringStripWS(GUICtrlRead($g_dlEdtUrl), 3) = $url Then
+		If $err = 0 And $g_netHeadSize > 0 Then
+			$g_dlProbedUrl = $url
+			$g_dlProbedSize = $g_netHeadSize
+			LogW('Live size probe: ' & $g_netHeadSize & ' bytes')
+		Else
+			$g_dlProbedUrl = ''
+			$g_dlProbedSize = 0
+		EndIf
+		_DlUpdateFileName()
 	EndIf
 EndFunc
 
@@ -369,21 +410,22 @@ EndFunc
 Func ShowDownloadWindow()
 	Local $msg = 0
 
-	; -- Window layout (560x400, Microsoft YaHei 10pt) -------------------------
-	;  12  14  URL label
-	;  12  38  URL input
-	;  12  70  file info label + value (file name + probed size, always visible)
-	;  12 100  folder label
-	;  12 124  folder input + browse button (428 124, width 120)
-	;  12 164  download proxy checkbox + address input
-	;  12 198  accelerator checkbox + drop-down + site link
-	;  12 232  custom accelerator checkbox + input
-	;  12 270  progress label + value (hidden until a download runs)
-	;  12 296  progress bar (hidden until a download runs)
-	;  176 346 open file button (visible only after a completed download)
-	;  302 346 open folder button (always visible)
-	;  428 346 start/pause button
-	;  All three action buttons share the same width ($g_btnW = 174); short
+	; -- Window layout (560x420, Microsoft YaHei 10pt) -------------------------
+	; Label column: x=12, width 76. Input column: x=92, width 456 (right edge
+	; 548, aligned with the browse button and the action buttons).
+	;  12  14  URL label + input (same line)
+	;  12  48  file name label + editable input (same line)
+	;  12  84  file size label + value (same line)
+	;  12 116  folder label + input + browse button (428 116, width 120)
+	;  12 156  download proxy checkbox + address input
+	;  12 190  accelerator checkbox + drop-down + site link
+	;  12 224  custom accelerator checkbox + input
+	;  12 262  progress label + value (hidden until a download runs)
+	;  12 288  progress bar (hidden until a download runs)
+	;  176 366 open file button (visible only after a completed download)
+	;  302 366 open folder button (always visible)
+	;  428 366 start/pause button
+	;  All three action buttons share the same width ($g_btnW = 120); short
 	;  labels are padded with spaces in lang.au3 so they fill the button.
 	; ------------------------------------------------------------------------
 	$g_dlForm = GUICreate($g_tFormTitle, $g_winW, $g_winH)
@@ -392,32 +434,42 @@ Func ShowDownloadWindow()
 	; family and size, so the input fields match the Chinese labels.
 	GUISetFont($g_fontSize, 400, 0, $g_fontName)
 
-	GUICtrlCreateLabel($g_tUrlLabel, 12, 14, 536, 20)
-	; The URL field always starts empty (the URL is not persisted).
-	$g_dlEdtUrl = GUICtrlCreateInput('', 12, 38, 536, 26)
+	; URL row: label left, input right (same line). The URL field always
+	; starts empty (the URL is not persisted).
+	GUICtrlCreateLabel($g_tUrlLabel, 12, 16, 76, 20)
+	$g_dlEdtUrl = GUICtrlCreateInput('', 92, 14, 456, 26)
 	GUICtrlSetTip($g_dlEdtUrl, T('Download URL (http/https).' & @CRLF & 'A URL dropped onto the window is recognized too.', '下载地址（http/https）。' & @CRLF & '拖放到窗口的下载地址也会被识别。'))
 
-	; File info row: the derived file name, plus the probed file size once the
-	; HEAD probe of the running download learned it (see _DlUpdateFileInfo).
-	GUICtrlCreateLabel($g_tFileInfoLabel, 12, 70, 76, 20)
-	$g_dlFileInfoValue = GUICtrlCreateLabel('', 92, 70, 456, 20)
-	GUICtrlSetColor($g_dlFileInfoValue, 0x666666)
+	; File name row: label left, editable input right (same line), pre-filled
+	; with the name derived from the URL (see _DlUpdateFileName); the user may
+	; override it before Start.
+	GUICtrlCreateLabel($g_tFileNameLabel, 12, 50, 76, 20)
+	$g_dlEdtFileName = GUICtrlCreateInput('', 92, 48, 456, 26)
+	GUICtrlSetTip($g_dlEdtFileName, $g_tFileNameTip)
 
-	GUICtrlCreateLabel($g_tPathLabel, 12, 116, 536, 20)
-	$g_dlEdtPath = GUICtrlCreateInput($g_downloadPath, 12, 140, 410, 26)
-	GUICtrlSetTip($g_dlEdtPath, T('The fixed download folder. Leave empty to download into the folder of GitDownloader.exe. The file name is derived from the URL.', '固定的下载文件夹。留空则下载到 GitDownloader.exe 所在目录。文件名从下载地址自动推导。'))
-	$g_dlBrowseButton = GUICtrlCreateButton($g_tBrowseButton, 428, 140, $g_btnW, 26)
+	; File size row: label left, probed size right (same line). The size is
+	; filled by the live HEAD probe (see _DlLiveProbe) and by the probe of
+	; the running download.
+	GUICtrlCreateLabel($g_tFileSizeLabel, 12, 84, 76, 20)
+	$g_dlFileSizeValue = GUICtrlCreateLabel('', 92, 84, 456, 20)
+	GUICtrlSetColor($g_dlFileSizeValue, 0x666666)
+
+	; Folder row: label left, input + browse button right (same line).
+	GUICtrlCreateLabel($g_tPathLabel, 12, 118, 76, 20)
+	$g_dlEdtPath = GUICtrlCreateInput($g_downloadPath, 92, 116, 330, 26)
+	GUICtrlSetTip($g_dlEdtPath, T('The fixed download folder. Leave empty to download into the folder of GitDownloader.exe. The file name is derived from the URL and can be edited in the file name field.', '固定的下载文件夹。留空则下载到 GitDownloader.exe 所在目录。文件名称从下载地址自动推导，可在"文件名称"框中修改。'))
+	$g_dlBrowseButton = GUICtrlCreateButton($g_tBrowseButton, 428, 116, $g_btnW, 26)
 	GUICtrlSetTip($g_dlBrowseButton, T('Select the download storage folder', '选择下载存储文件夹'))
 
 	; Download proxy row: checkbox + address input (same line).
-	$g_dlChkProxy = GUICtrlCreateCheckbox($g_tProxyLabel & $g_tColon, 12, 180, 170, 22)
-	$g_dlEdtProxy = GUICtrlCreateInput($g_dlProxyServer, 186, 178, 362, 26)
+	$g_dlChkProxy = GUICtrlCreateCheckbox($g_tProxyLabel & $g_tColon, 12, 156, 170, 22)
+	$g_dlEdtProxy = GUICtrlCreateInput($g_dlProxyServer, 186, 154, 362, 26)
 	GUICtrlSetTip($g_dlChkProxy, T('Use a proxy for the download. The download needs both connectivity and speed.', '下载使用的网络代理。下载既要通，也要速度快。'))
 	GUICtrlSetTip($g_dlEdtProxy, T('Proxy address. HTTP: http://127.0.0.1:7890 - SOCKS5: socks5://127.0.0.1:1080', '代理地址。HTTP：http://127.0.0.1:7890；SOCKS5：socks5://127.0.0.1:1080'))
 
 	; Accelerator row: checkbox + drop-down + site link (same line).
-	$g_dlChkAccel = GUICtrlCreateCheckbox($g_tAccelLabel, 12, 214, 170, 22)
-	Local $lblAccelSite = GUICtrlCreateLabel($ACCEL_SITE, 396, 216, 152, 20, $SS_NOTIFY)
+	$g_dlChkAccel = GUICtrlCreateCheckbox($g_tAccelLabel, 12, 190, 170, 22)
+	Local $lblAccelSite = GUICtrlCreateLabel($ACCEL_SITE, 396, 192, 152, 20, $SS_NOTIFY)
 	GUICtrlSetColor($lblAccelSite, $g_linkColor)
 	GUICtrlSetFont($lblAccelSite, $g_fontSize, 400, $g_linkUnderline, $g_fontName)
 	GUICtrlSetCursor($lblAccelSite, $g_linkCursor)
@@ -426,34 +478,34 @@ Func ShowDownloadWindow()
 	ReDim $g_linkRegistry[$nLink + 1][2]
 	$g_linkRegistry[$nLink][0] = $lblAccelSite
 	$g_linkRegistry[$nLink][1] = $ACCEL_SITE
-	$g_dlCboAccel = GUICtrlCreateCombo('', 186, 212, 190, 240, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
+	$g_dlCboAccel = GUICtrlCreateCombo('', 186, 188, 190, 240, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
 	GUICtrlSetData($g_dlCboAccel, _AccelJoinList($g_accelDefaults), $g_dlAccelSelected)
 	GUICtrlSetTip($g_dlChkAccel, T('Rewrite GitHub download links with a built-in accelerator (faster downloads).', '用内置加速代理改写 GitHub 下载链接（加快下载速度）。'))
 	GUICtrlSetTip($g_dlCboAccel, T('The built-in accelerator to use when "download accelerator" is ticked.', '勾选"下载加速代理"时使用的内置加速代理。'))
 
 	; Custom accelerator row: checkbox + input (same line).
-	$g_dlChkAccelCustom = GUICtrlCreateCheckbox($g_tAccelCustomLabel, 12, 248, 170, 22)
-	$g_dlEdtAccelCustom = GUICtrlCreateInput($g_dlAccelCustom, 186, 246, 362, 26)
+	$g_dlChkAccelCustom = GUICtrlCreateCheckbox($g_tAccelCustomLabel, 12, 224, 170, 22)
+	$g_dlEdtAccelCustom = GUICtrlCreateInput($g_dlAccelCustom, 186, 222, 362, 26)
 	GUICtrlSetTip($g_dlChkAccelCustom, T('Use your own accelerator address (tried first when the built-in option is also ticked).', '使用自己的加速代理地址（若同时勾选内置加速，则优先尝试）。'))
 	GUICtrlSetTip($g_dlEdtAccelCustom, T('Custom accelerator address, e.g. https://gh.example.com/', '自定义加速代理地址，例如 https://gh.example.com/'))
 
-	; Progress row (hidden until a download runs; see _DlStartDownload).
-	$g_dlProgressLabel = GUICtrlCreateLabel($g_tStatusCompleteLabel & $g_tColon, 12, 286, 110, 20)
-	$g_dlCompleteValue = GUICtrlCreateLabel('', 126, 286, 422, 20)
-	$g_dlProgress = GUICtrlCreateProgress(12, 312, 536, 18)
-	GUICtrlSetState($g_dlProgressLabel, $GUI_HIDE)
+	; Progress row: the "Progress:" label is always visible; the value and the
+	; bar appear when a download runs (see _DlStartDownload).
+	$g_dlProgressLabel = GUICtrlCreateLabel($g_tStatusCompleteLabel & $g_tColon, 12, 262, 110, 20)
+	$g_dlCompleteValue = GUICtrlCreateLabel('', 126, 262, 422, 20)
+	$g_dlProgress = GUICtrlCreateProgress(12, 288, 536, 18)
 	GUICtrlSetState($g_dlCompleteValue, $GUI_HIDE)
 	GUICtrlSetState($g_dlProgress, $GUI_HIDE)
 
 	; Buttons.
 	; Open file: shown only after a download completes; hidden again as soon
 	; as a new URL is typed or dropped (see the message loop and _DlHandleDrop).
-	$g_dlOpenFileButton = GUICtrlCreateButton($g_tOpenFileButton, 176, 346, $g_btnW, 30, $WS_GROUP)
+	$g_dlOpenFileButton = GUICtrlCreateButton($g_tOpenFileButton, 176, 366, $g_btnW, 30, $WS_GROUP)
 	GUICtrlSetTip($g_dlOpenFileButton, T('Open the file that was just downloaded', '打开刚刚下载的文件'))
 	GUICtrlSetState($g_dlOpenFileButton, $GUI_DISABLE)
 	GUICtrlSetState($g_dlOpenFileButton, $GUI_HIDE)
-	$g_dlOpenFolderButton = GUICtrlCreateButton($g_tOpenFolderButton, 302, 346, $g_btnW, 30, $WS_GROUP)
-	$g_dlStartButton = GUICtrlCreateButton($g_tStartButton, 428, 346, $g_btnW, 30, $WS_GROUP)
+	$g_dlOpenFolderButton = GUICtrlCreateButton($g_tOpenFolderButton, 302, 366, $g_btnW, 30, $WS_GROUP)
+	$g_dlStartButton = GUICtrlCreateButton($g_tStartButton, 428, 366, $g_btnW, 30, $WS_GROUP)
 	GUICtrlSetTip($g_dlOpenFolderButton, T('Open the download folder (the folder of GitDownloader.exe when no path is set)', '打开下载文件夹（未设置路径时为 GitDownloader.exe 所在目录）'))
 	GUICtrlSetTip($g_dlStartButton, T('Start the download. While running it becomes Pause.', '开始下载。下载中变为"暂停"。'))
 	; The Open folder button is always visible; the window is closed via the
@@ -498,14 +550,32 @@ Func ShowDownloadWindow()
 	While True
 		$msg = GUIGetMsg()
 		; A new URL (typed or dropped) invalidates the "Open file" button:
-		; hide it as soon as the field text changes. The file info row
-		; follows the URL too (file name; the size is cleared until the
-		; next probe learns it).
+		; hide it as soon as the field text changes. The file name input
+		; follows the URL too (re-derived from the new URL), and a live
+		; size probe is scheduled (debounced, see below).
 		Local $urlNow = StringStripWS(GUICtrlRead($g_dlEdtUrl), 3)
 		If $urlNow <> $g_dlLastUrlText Then
 			$g_dlLastUrlText = $urlNow
 			_DlHideOpenFile()
-			_DlUpdateFileInfo()
+			_DlUpdateFileName()
+			$g_dlProbePendingUrl = $urlNow
+			$g_dlProbeTimer = TimerInit()
+		EndIf
+		; Debounced live size probe: once the URL has been stable for 600 ms,
+		; probe the file size (HEAD) so it shows up next to the file name
+		; input before the download starts.
+		If $g_dlProbePendingUrl <> '' And TimerDiff($g_dlProbeTimer) >= 600 Then
+			Local $probeUrl = $g_dlProbePendingUrl
+			$g_dlProbePendingUrl = ''
+			_DlLiveProbe($probeUrl)
+			If $g_dlProbeAborted Then
+				; The window was closed during the probe: exit now.
+				_DlSaveProgressOnExit()
+				GUIDelete($g_dlForm)
+				$g_dlForm = 0
+				_ClearLinkRegistry()
+				okExit()
+			EndIf
 		EndIf
 		If $msg = 0 Then
 			Sleep(20)
@@ -594,6 +664,7 @@ Func _DlLockSettings($lock)
 	GUICtrlSetState($g_dlChkAccelCustom, $st)
 	GUICtrlSetState($g_dlEdtAccelCustom, $lock ? $GUI_DISABLE : ($g_dlAccelCustomEnabled = 'yes' ? $GUI_ENABLE : $GUI_DISABLE))
 	GUICtrlSetState($g_dlEdtUrl, $lock ? $GUI_DISABLE : $GUI_ENABLE)
+	GUICtrlSetState($g_dlEdtFileName, $lock ? $GUI_DISABLE : $GUI_ENABLE)
 	GUICtrlSetState($g_dlEdtPath, $lock ? $GUI_DISABLE : $GUI_ENABLE)
 	GUICtrlSetState($g_dlBrowseButton, $lock ? $GUI_DISABLE : $GUI_ENABLE)
 EndFunc
@@ -650,18 +721,18 @@ Func _DlHideOpenFile()
 	GUICtrlSetState($g_dlOpenFileButton, $GUI_DISABLE)
 EndFunc
 
-; Refresh the file info row from the current URL: the derived file name, plus
-; the probed size when the probe belongs to this URL ($g_dlProbedUrl). Called
-; when the URL field changes and when the probe of the running download
-; finishes (see _DlRunDownload).
-Func _DlUpdateFileInfo()
+; Refresh the file name input and the size label from the current URL: the
+; derived file name overwrites the input (the user may edit it afterwards;
+; the next URL change re-derives it), and the size label shows the probed
+; size when the probe belongs to this URL ($g_dlProbedUrl). Called when the
+; URL field changes, when a download starts (see _DlStartDownload) and when
+; the HEAD probe of the running download finishes (see _DlRunDownload).
+Func _DlUpdateFileName()
 	Local $url = StringStripWS(GUICtrlRead($g_dlEdtUrl), 3)
-	Local $name = _DlFileNameFromUrl($url)
-	Local $text = $name
-	If $url <> '' And $url = $g_dlProbedUrl And $g_dlProbedSize > 0 Then
-		$text &= '  ·  ' & FormatFileSize($g_dlProbedSize)
-	EndIf
-	GUICtrlSetData($g_dlFileInfoValue, $text)
+	GUICtrlSetData($g_dlEdtFileName, _DlFileNameFromUrl($url))
+	Local $sizeText = ''
+	If $url <> '' And $url = $g_dlProbedUrl And $g_dlProbedSize > 0 Then $sizeText = FormatFileSize($g_dlProbedSize)
+	GUICtrlSetData($g_dlFileSizeValue, $sizeText)
 EndFunc
 
 ; Save the download progress on exit (called when the window is closed while
@@ -727,10 +798,16 @@ Func _DlStartDownload()
 		Return
 	EndIf
 
-	; File name from the URL; the target file is folder + name.
-	$name = _DlFileNameFromUrl($url)
+	; File name: the (editable) file name input, pre-filled from the URL.
+	; Invalid characters are rejected; an empty field asks the user to fill
+	; it in (the URL may carry no usable name, e.g. a .../download link).
+	$name = StringStripWS(GUICtrlRead($g_dlEdtFileName), 3)
 	If $name = '' Then
-		MsgBox($MB_ICONWARNING, 'GitDownloader', T('Could not derive a file name from the download URL.', '无法从下载地址推导文件名。'))
+		MsgBox($MB_ICONWARNING, 'GitDownloader', T('Please enter the file name to save the download as.', '请填写保存的文件名。'))
+		Return
+	EndIf
+	If StringRegExp($name, '[\\/:*?"<>|]') Then
+		MsgBox($MB_ICONWARNING, 'GitDownloader', T('The file name contains invalid characters: \ / : * ? " < > |', '文件名包含非法字符：\ / : * ? " < > |'))
 		Return
 	EndIf
 	$g_downloadFile = $fullDir & $name
@@ -743,23 +820,26 @@ Func _DlStartDownload()
 	; A new download starts: the "Open file" button (from the previous
 	; completed download) is hidden until this one completes.
 	_DlHideOpenFile()
-	; Reset the size probe for this URL: the file info row shows the derived
-	; file name right away, and the probed size is appended when the HEAD
-	; probe of _DlRunDownload finishes.
+	; Cancel any pending live size probe: the download runs its own probe
+	; right below (with the full timeout), so the live one is redundant.
+	$g_dlProbePendingUrl = ''
+	; Reset the size probe for this URL: the probed size is appended to the
+	; progress text when the HEAD probe of _DlRunDownload finishes. Only the
+	; size label is cleared here; the file name input keeps whatever the user
+	; typed (it is the source of truth for this download).
 	$g_dlProbedUrl = $url
 	$g_dlProbedSize = 0
-	_DlUpdateFileInfo()
+	GUICtrlSetData($g_dlFileSizeValue, '')
 	; Lock the settings while running.
 	_DlLockSettings(True)
 	$g_dlState = 'running'
 	$g_dlPauseRequested = False
 	$g_dlCloseRequested = False
 	GUICtrlSetData($g_dlStartButton, $g_tPauseButton)
-	; Show the progress area while the download runs. It starts with the
+	; Show the progress value/bar while the download runs. It starts with the
 	; "probing file size" text: the HEAD probe of _DlRunDownload runs before
 	; the transfer, and the first progress callback replaces the text with
-	; the live percentage/speed/size.
-	GUICtrlSetState($g_dlProgressLabel, $GUI_SHOW)
+	; the live percentage/speed/size. The "Progress:" label is always visible.
 	GUICtrlSetState($g_dlCompleteValue, $GUI_SHOW)
 	GUICtrlSetState($g_dlProgress, $GUI_SHOW)
 	GUICtrlSetData($g_dlCompleteValue, $g_tProbingLabel)
@@ -813,7 +893,6 @@ Func _DlStartDownload()
 	; to the editable idle state so the next download can start right away
 	; (the URL stays in the field, the settings are unlocked and the button
 	; reads "Start" again).
-	GUICtrlSetState($g_dlProgressLabel, $GUI_SHOW)
 	; "Download complete  ·  100.0 MB": the size part is only shown when the
 	; probe learned the total ($g_dlProbedSize).
 	Local $doneText = $g_tDownloadCompleteLabel
@@ -869,7 +948,7 @@ Func _DlRunDownload($url, ByRef $remoteSize, ByRef $useSegmented, ByRef $segResu
 		If $g_netHeadSize > 0 Then
 			$remoteSize = $g_netHeadSize
 			$g_dlProbedSize = $g_netHeadSize
-			_DlUpdateFileInfo()
+			_DlUpdateFileName()
 			LogW('File size from HEAD request: ' & $remoteSize & ' bytes')
 		Else
 			LogW('HEAD request returned no Content-Length; file size unknown')

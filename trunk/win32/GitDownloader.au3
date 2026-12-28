@@ -25,7 +25,8 @@
 ;   - the download URL is typed into the window or dropped onto it
 ;     (drag & drop URL recognition);
 ;   - the download folder is a fixed, configurable path (default: the
-;     folder of GitDownloader.exe); the file name is derived from the URL.
+;     folder of GitDownloader.exe); the file name is derived from the URL
+;     and can be edited in the window before starting the download.
 ;
 ; Layout (this file is the entry point: Global state and Main()):
 ;   include\lang.au3       language detection and T() translation helper
@@ -66,7 +67,7 @@ Global $g_iniFile = $g_workingDir & 'gitdownloader.ini'
 
 ; Window geometry (single window).
 Global Const $g_winW = 560
-Global Const $g_winH = 400
+Global Const $g_winH = 420
 
 ; Shared width of every button in the window (browse / open file / open
 ; folder / start-pause). Short labels are padded with spaces in lang.au3 so
@@ -132,18 +133,25 @@ Global $g_dlCboAccel = 0
 Global $g_dlChkAccelCustom = 0
 Global $g_dlEdtAccelCustom = 0
 Global $g_dlEdtUrl = 0
+Global $g_dlEdtFileName = 0       ; editable file name (derived from the URL, user may override)
+Global $g_dlFileSizeValue = 0     ; probed file size (file size row)
 Global $g_dlEdtPath = 0
 Global $g_dlBrowseButton = 0
 Global $g_dlCompleteValue = 0
 Global $g_dlProgress = 0
 Global $g_dlProgressLabel = 0         ; "Progress:" label (hidden until a download runs)
-Global $g_dlFileInfoValue = 0         ; file name + probed size (always visible)
 Global $g_dlLastFile = ''            ; file of the last completed download
 Global $g_dlLastUrlText = ''         ; URL field text at the last check (change detection)
 
 ; File size probe state (HEAD request before every download).
 Global $g_dlProbedSize = 0           ; Content-Length of the current download (0 = unknown)
 Global $g_dlProbedUrl = ''           ; URL the probe belongs to (change detection)
+
+; Live size probe state (HEAD request while the user types the URL, so the
+; size shows up next to the file name input before the download starts).
+Global $g_dlProbePendingUrl = ''     ; URL waiting to be probed ('' = none)
+Global $g_dlProbeTimer = 0           ; TimerInit() of the last URL change (debounce)
+Global $g_dlProbeAborted = False     ; window closed during the live probe
 
 ; Translations (filled by SetLanguage)
 Global $g_tCloseButton = '&Close'
@@ -162,7 +170,9 @@ Global $g_tColon = ': '
 Global $g_tStartButton = '&Start'
 Global $g_tPauseButton = '&Pause'
 Global $g_tStatusCompleteLabel = 'Progress'
-Global $g_tFileInfoLabel = 'File info:'
+Global $g_tFileNameLabel = 'File name:'
+Global $g_tFileNameTip = ''
+Global $g_tFileSizeLabel = 'File size:'
 Global $g_tProbingLabel = 'Probing file size...'
 Global $g_tDownloadCompleteLabel = 'Download complete'
 Global $g_tDropNotUrl = ''
