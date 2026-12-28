@@ -28,14 +28,27 @@ Func LoadSettings()
 	$g_dlProxyUser = StringStripWS(IniRead($g_iniFile, 'Internet', 'DownloadProxyUser', $g_dlProxyUser), 3)
 	$g_dlProxyPassword = IniRead($g_iniFile, 'Internet', 'DownloadProxyPassword', $g_dlProxyPassword)
 
-	; Accelerated download links (built-in GitHub download accelerators).
+	; Accelerated download links (GitHub download accelerators).
 	$g_dlAccelEnabled = StringLower(StringStripWS(IniRead($g_iniFile, 'Internet', 'DownloadAccelEnabled', $g_dlAccelEnabled), 3))
 	If $g_dlAccelEnabled <> 'yes' And $g_dlAccelEnabled <> 'no' Then $g_dlAccelEnabled = 'no'
+	; The accelerator list (pipe-separated, edited in the window's edit
+	; dialog). An empty value means an empty list (no acceleration); the
+	; initial four addresses are restored by deleting this file.
+	Local $sAccelList = StringStripWS(IniRead($g_iniFile, 'Internet', 'DownloadAccelList', ''), 3)
+	Local $aAccelList = 0
+	If $sAccelList <> '' Then $aAccelList = StringSplit($sAccelList, '|')
+	Local $nAccel = 0
+	If IsArray($aAccelList) Then
+		For $i = 1 To $aAccelList[0]
+			Local $addr = _AccelNormalize($aAccelList[$i])
+			If $addr = '' Then ContinueLoop
+			ReDim $g_accelList[$nAccel + 1]
+			$g_accelList[$nAccel] = $addr
+			$nAccel += 1
+		Next
+	EndIf
 	$g_dlAccelSelected = StringStripWS(IniRead($g_iniFile, 'Internet', 'DownloadAccelSelected', $g_dlAccelSelected), 3)
-	If Not _AccelIsKnown($g_dlAccelSelected) Then $g_dlAccelSelected = $g_accelDefaults[0]
-	$g_dlAccelCustomEnabled = StringLower(StringStripWS(IniRead($g_iniFile, 'Internet', 'DownloadAccelCustomEnabled', $g_dlAccelCustomEnabled), 3))
-	If $g_dlAccelCustomEnabled <> 'yes' And $g_dlAccelCustomEnabled <> 'no' Then $g_dlAccelCustomEnabled = 'no'
-	$g_dlAccelCustom = StringStripWS(IniRead($g_iniFile, 'Internet', 'DownloadAccelCustom', $g_dlAccelCustom), 3)
+	If $nAccel > 0 And Not _AccelIsKnown($g_dlAccelSelected) Then $g_dlAccelSelected = $g_accelList[0]
 
 	If $g_userAgent = '' Then $g_userAgent = 'GDownloader/1.0'
 	LogW('Settings loaded from: ' & $g_iniFile)
@@ -54,8 +67,7 @@ Func SaveSettings()
 	IniWrite($g_iniFile, 'Internet', 'DownloadProxyPassword', $g_dlProxyPassword)
 	IniWrite($g_iniFile, 'Internet', 'DownloadAccelEnabled', $g_dlAccelEnabled)
 	IniWrite($g_iniFile, 'Internet', 'DownloadAccelSelected', $g_dlAccelSelected)
-	IniWrite($g_iniFile, 'Internet', 'DownloadAccelCustomEnabled', $g_dlAccelCustomEnabled)
-	IniWrite($g_iniFile, 'Internet', 'DownloadAccelCustom', $g_dlAccelCustom)
+	IniWrite($g_iniFile, 'Internet', 'DownloadAccelList', _AccelJoinList($g_accelList))
 	IniWrite($g_iniFile, 'Meta', 'ConfigVersion', '1')
 	LogW('Settings written to: ' & $g_iniFile)
 EndFunc

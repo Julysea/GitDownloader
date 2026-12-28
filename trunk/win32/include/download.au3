@@ -466,22 +466,25 @@ EndFunc
 Func ShowDownloadWindow()
 	Local $msg = 0
 
-	; -- Window layout (560x420, Microsoft YaHei 10pt) -------------------------
+	; -- Window layout (560x440, Microsoft YaHei 11pt) -------------------------
 	; Label column: x=12, width 76. Input column: x=92, width 456 (right edge
 	; 548, aligned with the browse button and the action buttons).
-	;  12  14  URL label + input (same line)
-	;  12  48  file name label + editable input (same line)
-	;  12  84  file size label + value (same line)
-	;  12 116  folder label + input + browse button (428 116, width 120)
-	;  12 156  download proxy checkbox + address input
-	;  12 190  accelerator checkbox + drop-down + site link
-	;  12 224  custom accelerator checkbox + input
-	;  12 256  download threads label + input
-	;  12 294  progress label + value (hidden until a download runs)
-	;  12 320  progress bar (hidden until a download runs)
-	;  176 366 open file button (visible only after a completed download)
-	;  302 366 open folder button (always visible)
-	;  428 366 start/pause button
+	; The rows are evenly spaced: every row starts 44px below the previous
+	; one (the progress bar sits 28px below the progress label), and the
+	; bottom margin below the action buttons is the same 44px as the gap
+	; between two rows.
+	;  12  16  URL label + input (same line)
+	;  12  60  file name label + editable input (same line)
+	;  12 104  file size label + value (same line)
+	;  12 148  folder label + input + browse button (428 148, width 120)
+	;  12 192  download proxy checkbox + address input
+	;  12 236  accelerator checkbox + drop-down + edit button
+	;  12 280  download threads label + input
+	;  12 324  progress label + value (hidden until a download runs)
+	;  12 352  progress bar (hidden until a download runs)
+	;  176 380 open file button (visible only after a completed download)
+	;  302 380 open folder button (always visible)
+	;  428 380 start/pause button
 	;  All three action buttons share the same width ($g_btnW = 120); short
 	;  labels are padded with spaces in lang.au3 so they fill the button.
 	; ------------------------------------------------------------------------
@@ -493,95 +496,83 @@ Func ShowDownloadWindow()
 
 	; URL row: label left, input right (same line). The URL field always
 	; starts empty (the URL is not persisted).
-	GUICtrlCreateLabel($g_tUrlLabel, 12, 16, 76, 20)
-	$g_dlEdtUrl = GUICtrlCreateInput('', 92, 14, 456, 26)
+	GUICtrlCreateLabel($g_tUrlLabel, 12, 18, 76, 20)
+	$g_dlEdtUrl = GUICtrlCreateInput('', 92, 16, 456, 26)
 	GUICtrlSetTip($g_dlEdtUrl, T('Download URL (http/https).' & @CRLF & 'A URL dropped onto the window is recognized too.', '下载地址（http/https）。' & @CRLF & '拖放到窗口的下载地址也会被识别。'))
 
 	; File name row: label left, editable input right (same line), pre-filled
 	; with the name derived from the URL (see _DlUpdateFileName); the user may
 	; override it before Start.
-	GUICtrlCreateLabel($g_tFileNameLabel, 12, 50, 76, 20)
-	$g_dlEdtFileName = GUICtrlCreateInput('', 92, 48, 456, 26)
+	GUICtrlCreateLabel($g_tFileNameLabel, 12, 62, 76, 20)
+	$g_dlEdtFileName = GUICtrlCreateInput('', 92, 60, 456, 26)
 	GUICtrlSetTip($g_dlEdtFileName, $g_tFileNameTip)
 
 	; File size row: label left, probed size right (same line). The size is
 	; filled by the live HEAD probe (see _DlLiveProbe) and by the probe of
 	; the running download.
-	GUICtrlCreateLabel($g_tFileSizeLabel, 12, 84, 76, 20)
-	$g_dlFileSizeValue = GUICtrlCreateLabel('', 92, 84, 456, 20)
+	GUICtrlCreateLabel($g_tFileSizeLabel, 12, 106, 76, 20)
+	$g_dlFileSizeValue = GUICtrlCreateLabel('', 92, 106, 456, 20)
 	GUICtrlSetColor($g_dlFileSizeValue, 0x666666)
 
 	; Folder row: label left, input + browse button right (same line).
-	GUICtrlCreateLabel($g_tPathLabel, 12, 118, 76, 20)
-	$g_dlEdtPath = GUICtrlCreateInput($g_downloadPath, 92, 116, 330, 26)
+	GUICtrlCreateLabel($g_tPathLabel, 12, 150, 76, 20)
+	$g_dlEdtPath = GUICtrlCreateInput($g_downloadPath, 92, 148, 330, 26)
 	GUICtrlSetTip($g_dlEdtPath, T('The fixed download folder. Leave empty to download into the folder of GDownloader.exe. The file name is derived from the URL and can be edited in the file name field.', '固定的下载文件夹。留空则下载到 GDownloader.exe 所在目录。文件名称从下载地址自动推导，可在"文件名称"框中修改。'))
-	$g_dlBrowseButton = GUICtrlCreateButton($g_tBrowseButton, 428, 116, $g_btnW, 26)
+	$g_dlBrowseButton = GUICtrlCreateButton($g_tBrowseButton, 428, 148, $g_btnW, 26)
 	GUICtrlSetTip($g_dlBrowseButton, T('Select the download storage folder', '选择下载存储文件夹'))
 
 	; Download proxy row: checkbox + address input + account button (same
-	; line). The checkbox is sized to the longest label in the three proxy
-	; rows ("自定义加速代理：", ~118px) plus a small margin (width 130); the
-	; input starts right after it. The input is shortened (right edge 422)
-	; to make room for the account button, which uses the shared button
-	; width ($g_btnW = 120) at x=428..548 (same position and size as the
-	; browse button above).
-	$g_dlChkProxy = GUICtrlCreateCheckbox($g_tProxyLabel & $g_tColon, 12, 156, 130, 22)
-	$g_dlEdtProxy = GUICtrlCreateInput($g_dlProxyServer, 146, 154, 276, 26)
+	; line). The checkbox has a fixed width (130) so the input starts right
+	; after it (x=146, aligned with the accelerator drop-down below). The
+	; input is shortened (right edge 422) to make room for the account
+	; button, which uses the shared button width ($g_btnW = 120) at
+	; x=428..548 (same position and size as the browse button above).
+	$g_dlChkProxy = GUICtrlCreateCheckbox($g_tProxyLabel & $g_tColon, 12, 194, 130, 22)
+	$g_dlEdtProxy = GUICtrlCreateInput($g_dlProxyServer, 146, 192, 276, 26)
 	GUICtrlSetTip($g_dlChkProxy, T('Use a proxy for the download. The download needs both connectivity and speed.', '下载使用的网络代理。下载既要通，也要速度快。'))
 	GUICtrlSetTip($g_dlEdtProxy, T('Proxy address. HTTP: http://127.0.0.1:7890 - SOCKS5: socks5://127.0.0.1:1080', '代理地址。HTTP：http://127.0.0.1:7890；SOCKS5：socks5://127.0.0.1:1080'))
 	; Account button: opens the account dialog. Grey "User auth" when no
 	; account is set, dark green "Account set" when one is (see
 	; _DlUpdateAuthButton). Same width as the other buttons ($g_btnW).
-	$g_dlAuthButton = GUICtrlCreateButton($g_tAuthButton, 428, 154, $g_btnW, 26)
+	$g_dlAuthButton = GUICtrlCreateButton($g_tAuthButton, 428, 192, $g_btnW, 26)
 	GUICtrlSetTip($g_dlAuthButton, T('Set the account (user name and password) for the proxy. Proxies without authentication need nothing here.', '设置代理的账号（用户名和密码）。不需要认证的代理无需设置。'))
 	_DlUpdateAuthButton()
 
-	; Accelerator row: checkbox + drop-down + site link (same line).
-	$g_dlChkAccel = GUICtrlCreateCheckbox($g_tAccelLabel & $g_tColon, 12, 190, 130, 22)
-	Local $lblAccelSite = GUICtrlCreateLabel($ACCEL_SITE, 396, 192, 152, 20, $SS_NOTIFY)
-	GUICtrlSetColor($lblAccelSite, $g_linkColor)
-	GUICtrlSetFont($lblAccelSite, $g_fontSize, 400, $g_linkUnderline, $g_fontName)
-	GUICtrlSetCursor($lblAccelSite, $g_linkCursor)
-	GUICtrlSetTip($lblAccelSite, $ACCEL_SITE & @CRLF & @CRLF & $g_tAccelSiteTip)
-	Local $nLink = UBound($g_linkRegistry)
-	ReDim $g_linkRegistry[$nLink + 1][2]
-	$g_linkRegistry[$nLink][0] = $lblAccelSite
-	$g_linkRegistry[$nLink][1] = $ACCEL_SITE
-	$g_dlCboAccel = GUICtrlCreateCombo('', 146, 188, 230, 240, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
-	GUICtrlSetData($g_dlCboAccel, _AccelJoinList($g_accelDefaults), $g_dlAccelSelected)
-	GUICtrlSetTip($g_dlChkAccel, T('Rewrite GitHub download links with a built-in accelerator (faster downloads).', '用内置加速代理改写 GitHub 下载链接（加快下载速度）。'))
-	GUICtrlSetTip($g_dlCboAccel, T('The built-in accelerator to use when "accelerator" is ticked.', '勾选"加速代理"时使用的内置加速代理。'))
-
-	; Custom accelerator row: checkbox + input (same line).
-	$g_dlChkAccelCustom = GUICtrlCreateCheckbox($g_tAccelCustomLabel & $g_tColon, 12, 224, 130, 22)
-	$g_dlEdtAccelCustom = GUICtrlCreateInput($g_dlAccelCustom, 146, 222, 402, 26)
-	GUICtrlSetTip($g_dlChkAccelCustom, T('Use your own accelerator address (tried first when the built-in option is also ticked).', '使用自己的加速代理地址（若同时勾选内置加速，则优先尝试）。'))
-	GUICtrlSetTip($g_dlEdtAccelCustom, T('Custom accelerator address, e.g. https://gh.example.com/', '自定义加速代理地址，例如 https://gh.example.com/'))
+	; Accelerator row: checkbox + drop-down + edit button (same line). The
+	; edit button opens the accelerator list edit dialog (see
+	; _DlAccelEditDialog); the drop-down lists the addresses of the list.
+	$g_dlChkAccel = GUICtrlCreateCheckbox($g_tAccelLabel & $g_tColon, 12, 238, 130, 22)
+	$g_dlCboAccel = GUICtrlCreateCombo('', 146, 236, 276, 240, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
+	GUICtrlSetData($g_dlCboAccel, _AccelJoinList($g_accelList), $g_dlAccelSelected)
+	GUICtrlSetTip($g_dlChkAccel, T('Rewrite GitHub download links with an accelerator (faster downloads).', '用加速代理改写 GitHub 下载链接（加快下载速度）。'))
+	GUICtrlSetTip($g_dlCboAccel, T('The accelerator to use when "accelerator" is ticked.', '勾选"加速代理"时使用的加速代理。'))
+	$g_dlAccelEditButton = GUICtrlCreateButton($g_tAccelEditButton, 428, 236, $g_btnW, 26)
+	GUICtrlSetTip($g_dlAccelEditButton, T('Edit the accelerator list (one address per line).', '编辑加速代理列表（每行一个地址）。'))
 
 	; Download threads row: label + numeric input (same line). The value is
 	; the segment count of a segmented download (1 = single connection);
 	; validated and applied when Start is clicked (see _DlReadNetSettings).
-	GUICtrlCreateLabel($g_tSegmentsLabel & $g_tColon, 12, 258, 110, 20)
-	$g_dlEdtSegments = GUICtrlCreateInput($g_downloadSegments, 126, 256, 80, 26)
+	GUICtrlCreateLabel($g_tSegmentsLabel & $g_tColon, 12, 282, 110, 20)
+	$g_dlEdtSegments = GUICtrlCreateInput($g_downloadSegments, 146, 280, 80, 26)
 	GUICtrlSetTip($g_dlEdtSegments, T('Number of parallel download threads (segments). 1 = single connection. Valid range: 1-16; invalid values fall back to the default.', '并行下载线程数（分段数）。1 = 单连接下载。有效范围 1-16，非法值回退默认值。'))
 
 	; Progress row: the "Progress:" label is always visible; the value and the
 	; bar appear when a download runs (see _DlStartDownload).
-	$g_dlProgressLabel = GUICtrlCreateLabel($g_tStatusCompleteLabel & $g_tColon, 12, 294, 110, 20)
-	$g_dlCompleteValue = GUICtrlCreateLabel('', 126, 294, 422, 20)
-	$g_dlProgress = GUICtrlCreateProgress(12, 320, 536, 18)
+	$g_dlProgressLabel = GUICtrlCreateLabel($g_tStatusCompleteLabel & $g_tColon, 12, 324, 110, 20)
+	$g_dlCompleteValue = GUICtrlCreateLabel('', 126, 324, 422, 20)
+	$g_dlProgress = GUICtrlCreateProgress(12, 352, 536, 18)
 	GUICtrlSetState($g_dlCompleteValue, $GUI_HIDE)
 	GUICtrlSetState($g_dlProgress, $GUI_HIDE)
 
 	; Buttons.
 	; Open file: shown only after a download completes; hidden again as soon
 	; as a new URL is typed or dropped (see the message loop and _DlHandleDrop).
-	$g_dlOpenFileButton = GUICtrlCreateButton($g_tOpenFileButton, 176, 366, $g_btnW, 30, $WS_GROUP)
+	$g_dlOpenFileButton = GUICtrlCreateButton($g_tOpenFileButton, 176, 380, $g_btnW, 30, $WS_GROUP)
 	GUICtrlSetTip($g_dlOpenFileButton, T('Open the file that was just downloaded', '打开刚刚下载的文件'))
 	GUICtrlSetState($g_dlOpenFileButton, $GUI_DISABLE)
 	GUICtrlSetState($g_dlOpenFileButton, $GUI_HIDE)
-	$g_dlOpenFolderButton = GUICtrlCreateButton($g_tOpenFolderButton, 302, 366, $g_btnW, 30, $WS_GROUP)
-	$g_dlStartButton = GUICtrlCreateButton($g_tStartButton, 428, 366, $g_btnW, 30, $WS_GROUP)
+	$g_dlOpenFolderButton = GUICtrlCreateButton($g_tOpenFolderButton, 302, 380, $g_btnW, 30, $WS_GROUP)
+	$g_dlStartButton = GUICtrlCreateButton($g_tStartButton, 428, 380, $g_btnW, 30, $WS_GROUP)
 	GUICtrlSetTip($g_dlOpenFolderButton, T('Open the download folder (the folder of GDownloader.exe when no path is set)', '打开下载文件夹（未设置路径时为 GDownloader.exe 所在目录）'))
 	GUICtrlSetTip($g_dlStartButton, T('Start the download. While running it becomes Pause.', '开始下载。下载中变为"暂停"。'))
 	; The Open folder button is always visible; the window is closed via the
@@ -605,12 +596,6 @@ Func ShowDownloadWindow()
 		GUICtrlSetState($g_dlCboAccel, $GUI_ENABLE)
 	Else
 		GUICtrlSetState($g_dlCboAccel, $GUI_DISABLE)
-	EndIf
-	If $g_dlAccelCustomEnabled = 'yes' Then
-		GUICtrlSetState($g_dlChkAccelCustom, $GUI_CHECKED)
-		GUICtrlSetState($g_dlEdtAccelCustom, $GUI_ENABLE)
-	Else
-		GUICtrlSetState($g_dlEdtAccelCustom, $GUI_DISABLE)
 	EndIf
 
 	; Drag & drop: a dropped download URL is recognized and filled in.
@@ -718,12 +703,8 @@ Func ShowDownloadWindow()
 					GUICtrlSetState($g_dlCboAccel, $GUI_DISABLE)
 				EndIf
 
-			Case $g_dlChkAccelCustom
-				If GUICtrlRead($g_dlChkAccelCustom) = $GUI_CHECKED Then
-					GUICtrlSetState($g_dlEdtAccelCustom, $GUI_ENABLE)
-				Else
-					GUICtrlSetState($g_dlEdtAccelCustom, $GUI_DISABLE)
-				EndIf
+			Case $g_dlAccelEditButton
+				_DlAccelEditDialog()
 
 			Case $GUI_EVENT_CLOSE
 				; Closing while idle/paused: save progress (if any) and exit.
@@ -746,8 +727,6 @@ Func _DlReadNetSettings()
 	$g_dlProxyServer = StringStripWS(GUICtrlRead($g_dlEdtProxy), 3)
 	$g_dlAccelEnabled = CheckboxValue($g_dlChkAccel)
 	$g_dlAccelSelected = GUICtrlRead($g_dlCboAccel)
-	$g_dlAccelCustomEnabled = CheckboxValue($g_dlChkAccelCustom)
-	$g_dlAccelCustom = _AccelNormalize(GUICtrlRead($g_dlEdtAccelCustom))
 	; Download thread count: validate (integer 1-16); an invalid value falls
 	; back to the default (4) and the field is corrected.
 	Local $seg = Number(StringStripWS(GUICtrlRead($g_dlEdtSegments), 3))
@@ -791,18 +770,31 @@ Func _DlUpdateAuthButton()
 	EndIf
 EndFunc
 
+; Make $form an owned window of the main window: the dialog then stays
+; above the main window and is grouped with it in the taskbar (the main
+; window's taskbar button does not disappear while the dialog is open).
+; Input blocking comes from disabling the main window separately (see the
+; GUISetState(@SW_DISABLE) calls in the dialogs). GUICreate's owner
+; parameter does not work in this AutoIt build (it makes GUICreate fail and
+; return 0), so the owner is set afterwards with SetWindowLongPtrW
+; (GWLP_HWNDPARENT = -8).
+Func _DlMakeOwned($form)
+	DllCall('user32.dll', 'hwnd', 'SetWindowLongPtrW', 'hwnd', $form, 'int', -8, 'hwnd', $g_dlForm)
+EndFunc
+
 ; Proxy account dialog: user name + password (masked) input and OK/Cancel.
 ; The fields are pre-filled with the saved account. OK with both fields
 ; empty clears the account (the proxy then connects without
 ; authentication); OK with a user name saves the account and turns the main
 ; window's button dark green. Cancel keeps everything unchanged. The dialog
-; is modal to the main window (the main window is disabled while it is
-; open). Note: the dialog is created without a parent handle (GUICreate's
-; parent parameter is unreliable in this AutoIt build); modality comes from
-; disabling the main window instead. The dialog has a normal title bar and
-; border (WS_CAPTION | WS_SYSMENU) so it is clearly a separate window.
+; is modal to the main window: the main window is disabled while the dialog
+; is open (GUISetState @SW_DISABLE below, so it cannot be operated), and the
+; dialog is an owned window of the main window (see _DlMakeOwned) so it
+; stays above it. The dialog has a normal title bar and border
+; (WS_CAPTION | WS_SYSMENU) so it is clearly a separate window.
 Func _DlAuthDialog()
 	Local $form = GUICreate($g_tAuthButton, 320, 190, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU, $DS_MODALFRAME))
+	_DlMakeOwned($form)
 	_SetWindowIcon($form)
 	GUISetFont($g_fontSize, 400, 0, $g_fontName)
 
@@ -814,10 +806,12 @@ Func _DlAuthDialog()
 	GUICtrlSetTip($edtUser, T('The proxy account user name. Leave both fields empty for a proxy without authentication.', '代理账号的用户名。两个框都留空表示代理不需要认证。'))
 	GUICtrlSetTip($edtPass, T('The proxy account password.', '代理账号的密码。'))
 
-	Local $btnOk = GUICtrlCreateButton(T('OK', '确定'), 116, 148, 88, 30)
-	Local $btnCancel = GUICtrlCreateButton(T('Cancel', '取消'), 212, 148, 88, 30)
+	; Buttons right-aligned with the content's right edge (x=304), like the
+	; main window's action buttons: Cancel left, OK right, 8px gap between.
+	Local $btnCancel = GUICtrlCreateButton(T('Cancel', '取消'), 56, 148, 120, 30)
+	Local $btnOk = GUICtrlCreateButton(T('OK', '确定'), 184, 148, 120, 30)
 
-	GUICtrlSetState($g_dlForm, $GUI_DISABLE)
+	GUISetState(@SW_DISABLE, $g_dlForm)
 	GUISetState(@SW_SHOW, $form)
 	WinActivate($form)
 
@@ -849,7 +843,87 @@ Func _DlAuthDialog()
 	WEnd
 
 	GUIDelete($form)
-	GUICtrlSetState($g_dlForm, $GUI_ENABLE)
+	GUISetState(@SW_ENABLE, $g_dlForm)
+	WinActivate($g_dlForm)
+EndFunc
+
+; ---------------------------------------------------------------------------
+; Accelerator list edit dialog
+; ---------------------------------------------------------------------------
+
+; Accelerator list edit dialog: a multi-line input holding one accelerator
+; address per line, pre-filled with the current list ($g_accelList). OK
+; parses the lines (trim, skip empty lines, normalize: add a missing scheme
+; and a trailing '/'), replaces the list, refreshes the main window's
+; drop-down and persists the result immediately (so the list survives even
+; if the window is closed without clicking Start). An empty list is
+; allowed: it simply means no acceleration (deleting gdownloader.ini
+; restores the initial list on the next run). Cancel keeps everything
+; unchanged. The dialog is modal to the main window: the main window is
+; disabled while the dialog is open (GUISetState @SW_DISABLE below) and the
+; dialog is an owned window of the main window (see _DlMakeOwned), like the
+; account dialog above.
+Func _DlAccelEditDialog()
+	Local $form = GUICreate(T('Edit accelerator list', '编辑加速代理列表'), 420, 360, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU, $DS_MODALFRAME))
+	_DlMakeOwned($form)
+	_SetWindowIcon($form)
+	GUISetFont($g_fontSize, 400, 0, $g_fontName)
+
+	GUICtrlCreateLabel(T('One accelerator address per line:', '每行一个加速代理地址：'), 16, 14, 388, 20)
+	; Pre-fill one address per line (the ini/combo storage uses '|', the
+	; edit box shows plain lines).
+	Local $sListText = ''
+	For $i = 0 To UBound($g_accelList) - 1
+		If $sListText <> '' Then $sListText &= @CRLF
+		$sListText &= $g_accelList[$i]
+	Next
+	Local $edtList = GUICtrlCreateEdit($sListText, 16, 38, 388, 268, BitOR($ES_MULTILINE, $ES_AUTOVSCROLL, $ES_WANTRETURN, $WS_VSCROLL))
+	GUICtrlSetTip($edtList, T('One accelerator address per line, e.g. https://gh-proxy.org/ (the scheme and the trailing ''/'' are added automatically). An empty list means no acceleration.', '每行一个加速代理地址，例如 https://gh-proxy.org/（scheme 和末尾的 ''/'' 会自动补全）。列表为空表示不使用加速。'))
+
+	; Buttons right-aligned with the content's right edge (x=404), like the
+	; main window's action buttons: Cancel left, OK right, 8px gap between.
+	Local $btnCancel = GUICtrlCreateButton(T('Cancel', '取消'), 156, 316, 120, 30)
+	Local $btnOk = GUICtrlCreateButton(T('OK', '确定'), 284, 316, 120, 30)
+
+	GUISetState(@SW_DISABLE, $g_dlForm)
+	GUISetState(@SW_SHOW, $form)
+	WinActivate($form)
+
+	While True
+		Switch GUIGetMsg()
+			Case $btnOk
+				Local $text = GUICtrlRead($edtList)
+				Local $list[0]
+				Local $n = 0
+				Local $lines = StringSplit($text, @CRLF, $STR_ENTIRESPLIT)
+				If IsArray($lines) Then
+					For $i = 1 To $lines[0]
+						Local $addr = _AccelNormalize($lines[$i])
+						If $addr = '' Then ContinueLoop
+						ReDim $list[$n + 1]
+						$list[$n] = $addr
+						$n += 1
+					Next
+				EndIf
+				$g_accelList = $list
+				; Keep the selection valid: the first entry of the new list
+				; when the old selection is gone (or the list is empty).
+				$g_dlAccelSelected = _AccelIsKnown($g_dlAccelSelected) ? $g_dlAccelSelected : ($n > 0 ? $list[0] : '')
+				; Refresh the drop-down (an empty list leaves it empty).
+				GUICtrlSetData($g_dlCboAccel, _AccelJoinList($g_accelList), $g_dlAccelSelected)
+				LogW('Accelerator list edited: ' & $n & ' entr' & ($n = 1 ? 'y' : 'ies'))
+				; Persist immediately so the list survives even if the
+				; window is closed without clicking Start.
+				SaveSettings()
+				ExitLoop
+
+			Case $btnCancel, $GUI_EVENT_CLOSE
+				ExitLoop
+		EndSwitch
+	WEnd
+
+	GUIDelete($form)
+	GUISetState(@SW_ENABLE, $g_dlForm)
 	WinActivate($g_dlForm)
 EndFunc
 
@@ -862,8 +936,7 @@ Func _DlLockSettings($lock)
 	GUICtrlSetState($g_dlAuthButton, $lock ? $GUI_DISABLE : ($g_dlProxyEnabled = 'yes' ? $GUI_ENABLE : $GUI_DISABLE))
 	GUICtrlSetState($g_dlChkAccel, $st)
 	GUICtrlSetState($g_dlCboAccel, $lock ? $GUI_DISABLE : ($g_dlAccelEnabled = 'yes' ? $GUI_ENABLE : $GUI_DISABLE))
-	GUICtrlSetState($g_dlChkAccelCustom, $st)
-	GUICtrlSetState($g_dlEdtAccelCustom, $lock ? $GUI_DISABLE : ($g_dlAccelCustomEnabled = 'yes' ? $GUI_ENABLE : $GUI_DISABLE))
+	GUICtrlSetState($g_dlAccelEditButton, $st)
 	GUICtrlSetState($g_dlEdtSegments, $st)
 	GUICtrlSetState($g_dlEdtUrl, $lock ? $GUI_DISABLE : $GUI_ENABLE)
 	GUICtrlSetState($g_dlEdtFileName, $lock ? $GUI_DISABLE : $GUI_ENABLE)
@@ -874,10 +947,18 @@ EndFunc
 ; Folder picker for the download storage path: the dialog starts in the
 ; folder currently shown in the path field (the exe folder when it is empty);
 ; the chosen folder is filled into the field. Cancel keeps the field unchanged.
+; The main window is disabled while the picker is open (FileSelectFolder is
+; a blocking call, so the window is re-enabled right after it returns), so
+; the main window cannot be operated while the picker is open. After the
+; picker closes the main window is re-activated (like the other dialogs do),
+; so it comes back to the front instead of sinking behind other windows.
 Func _DlBrowseFolder()
 	Local $current = StringStripWS(GUICtrlRead($g_dlEdtPath), 3)
 	Local $start = ResolveDir($current)
+	GUISetState(@SW_DISABLE, $g_dlForm)
 	Local $sel = FileSelectFolder($g_tPathLabel, '', 0, $start)
+	GUISetState(@SW_ENABLE, $g_dlForm)
+	WinActivate($g_dlForm)
 	If $sel = '' Then Return
 	; FileSelectFolder returns the folder with a trailing backslash; strip it
 	; so the field matches the style of a typed path.
@@ -993,10 +1074,6 @@ Func _DlStartDownload()
 	If $dir = '' Then $dir = '@ScriptDir'
 	If GUICtrlRead($g_dlChkProxy) = $GUI_CHECKED And StringStripWS(GUICtrlRead($g_dlEdtProxy), 3) = '' Then
 		MsgBox($MB_ICONWARNING, 'GDownloader', T('Please enter the download proxy address, e.g. http://127.0.0.1:7890 or socks5://127.0.0.1:1080.', '请填写下载代理地址，例如 http://127.0.0.1:7890 或 socks5://127.0.0.1:1080。'))
-		Return
-	EndIf
-	If GUICtrlRead($g_dlChkAccelCustom) = $GUI_CHECKED And StringStripWS(GUICtrlRead($g_dlEdtAccelCustom), 3) = '' Then
-		MsgBox($MB_ICONWARNING, 'GDownloader', T('Please enter the custom accelerator address, e.g. https://gh.example.com/', '请填写自定义加速代理地址，例如 https://gh.example.com/'))
 		Return
 	EndIf
 

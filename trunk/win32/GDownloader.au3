@@ -11,9 +11,9 @@
 ; A pure downloader. It downloads one file from a
 ; URL into a fixed download folder and does nothing else: no repository
 ; checks, no extraction, no installation :
-;   - download acceleration: the four built-in GitHub download accelerators
-;     (drop-down selection) and a custom accelerator (independent options,
-;     custom first, fallback to the direct URL);
+;   - download acceleration: a user-editable list of GitHub download
+;     accelerators (drop-down selection, edit dialog, fallback to the
+;     direct URL);
 ;   - download network proxy (HTTP/SOCKS5, configured in the download
 ;     window, applied to every connection);
 ;   - segmented parallel download with a Range probe;
@@ -35,8 +35,8 @@
 ;   include\config.au3     gdownloader.ini load/save
 ;   include\net.au3        libcurl GET/download, segmented download, resume,
 ;                          download network proxy
-;   include\accel.au3      accelerated download links (built-in GitHub
-;                          download accelerators, custom accelerator)
+;   include\accel.au3      accelerated download links (user-editable GitHub
+;                          download accelerator list)
 ;   include\download.au3   download window, drag & drop and download execution
 ;
 ; All modules are included once; functions are global in AutoIt, so the
@@ -67,7 +67,7 @@ Global $g_iniFile = $g_workingDir & 'gdownloader.ini'
 
 ; Window geometry (single window).
 Global Const $g_winW = 560
-Global Const $g_winH = 450
+Global Const $g_winH = 440
 
 ; Shared width of every button in the window (browse / open file / open
 ; folder / start-pause). Short labels are padded with spaces in lang.au3 so
@@ -78,7 +78,7 @@ Global Const $g_btnW = 120
 ; Chinese and Latin glyphs at the same visual size, so the input fields match
 ; the Chinese labels).
 Global Const $g_fontName = 'Microsoft YaHei'
-Global Const $g_fontSize = 10
+Global Const $g_fontSize = 11
 
 ; Settings (defaults are used on the first run and then written to the ini)
 ; The download URL is not a setting: it is never persisted and the URL field
@@ -99,14 +99,12 @@ Global $g_dlProxyServer = ''
 Global $g_dlProxyUser = ''          ; proxy account (empty = no authentication)
 Global $g_dlProxyPassword = ''      ; proxy password (stored in plain text in the ini, by design)
 
-; Accelerated download links (built-in GitHub download accelerators).
-; The four built-in accelerators are fixed (see accel.au3); the window picks
-; one of them with a drop-down, and the custom one is configurable.
+; Accelerated download links (GitHub download accelerators).
+; The accelerator list is user-editable (see accel.au3 and the edit dialog
+; in download.au3); the window picks one of the addresses with a drop-down.
 ; Default: acceleration off.
 Global $g_dlAccelEnabled = 'no'
 Global $g_dlAccelSelected = 'https://gh-proxy.org/'
-Global $g_dlAccelCustomEnabled = 'no'
-Global $g_dlAccelCustom = ''
 
 ; Runtime state
 Global $g_lang = 'en'
@@ -133,8 +131,7 @@ Global $g_dlEdtProxy = 0
 Global $g_dlAuthButton = 0          ; proxy account button (next to the proxy input)
 Global $g_dlChkAccel = 0
 Global $g_dlCboAccel = 0
-Global $g_dlChkAccelCustom = 0
-Global $g_dlEdtAccelCustom = 0
+Global $g_dlAccelEditButton = 0  ; accelerator list edit button (next to the drop-down)
 Global $g_dlEdtSegments = 0         ; download thread count input (segmented downloads)
 Global $g_dlEdtUrl = 0
 Global $g_dlEdtFileName = 0       ; editable file name (derived from the URL, user may override)
@@ -173,9 +170,8 @@ Global $g_tProxyLabel = 'Proxy'
 Global $g_tAuthButton = 'User auth'
 Global $g_tAuthButtonSet = 'Account set'
 Global $g_tAccelLabel = 'Accelerator'
-Global $g_tAccelCustomLabel = 'Custom accelerator'
+Global $g_tAccelEditButton = 'Edit'
 Global $g_tSegmentsLabel = 'Download threads'
-Global $g_tAccelSiteTip = ''
 Global $g_tColon = ': '
 Global $g_tStartButton = '&Start'
 Global $g_tPauseButton = '&Pause'

@@ -1,7 +1,7 @@
 # GDownloader
 
 GDownloader 是一个纯下载器。
-内置 GitHub 下载加速代理（4 个节点下拉选择）、自定义加速代理，以及下载网络代理（HTTP/SOCKS5）。
+GitHub 下载加速代理（列表可编辑，下拉选择），以及下载网络代理（HTTP/SOCKS5）。
 
 ## 特点
 
@@ -10,7 +10,7 @@ GDownloader 是一个纯下载器。
 * 下载路径输入框：固定的下载文件夹（默认为 `GDownloader.exe` 所在目录），文件名从下载地址自动推导；右侧"浏览"按钮可打开文件夹选择对话框，选中后立即保存配置
 * **文件名称可编辑**："文件名称"输入框默认填入从下载地址推导的文件名，可自由修改（如下载地址以 `/download` 结尾、推导不出有效文件名时）；点"开始"时校验文件名非空且不含非法字符（`\ / : * ? " < > |`）
 * 下载网络代理：可勾选"网络代理"并填写代理地址（HTTP 或 SOCKS5，如 `http://127.0.0.1:7890`、`socks5://127.0.0.1:1080`），下载的所有连接（探测、单连接、分段）都走该代理；不勾选则直连。与加速代理相互独立，可同时使用。需要认证的代理可点地址右侧的"用户验证"按钮设置账号密码（设置后按钮变深绿色显示"已设账号"；两框都留空确定则清除账号）
-* 加速下载：可勾选"使用内置加速代理"并在下拉框中选择 1 个内置的 GitHub 下载加速代理（gh-proxy.com 提供的 4 个节点）改写 GitHub 下载链接，加快下载速度，失败时回退直连；也可勾选"自定义加速代理"填写自己的地址。两个选项相互独立：只勾内置用下拉框选中的那个，只勾自定义只用自定义的，都勾则自定义的优先。仅加速 GitHub 下载
+* 加速下载：可勾选"加速代理"并在下拉框中选择 1 个加速代理改写 GitHub 下载链接，加快下载速度，失败时回退直连。加速代理列表可编辑：点下拉框右侧的"编辑"按钮，在弹出窗口中编辑列表（每行一个地址，自动补全 `https://` 前缀和末尾 `/`，去空行）；初始列表为 gh-proxy.com 提供的 4 个节点，编辑结果保存到 ini 的 `DownloadAccelList` 键，删除配置文件后下次启动恢复初始列表；列表为空表示不使用加速。仅加速 GitHub 下载
 
 * 下载线程数：窗口"下载线程数"输入框可自定义分段并行下载的线程数（默认 4，有效范围 1~16，1 = 单连接下载）；非法输入回退默认值；随其他设置保存到 ini 的 `DownloadSegments` 键
 * 断点续传：分段下载失败或暂停后，重试时自动从断点继续；程序重启后，在下载文件夹中发现未完成的分段下载（进度文件 `<文件名>.gdownloader`）时，用相同的下载地址点"开始"即从断点继续；单连接下载（小文件）不支持续传，暂停后从头下载。失败自动重试（默认 2 次）
@@ -34,7 +34,7 @@ GDownloader/
       helpers.au3           ; 路径/URL 辅助函数
       config.au3            ; 配置读写（gdownloader.ini）
       net.au3               ; 网络层（libcurl：下载、分段下载与断点续传、HEAD 探测）
-      accel.au3             ; 加速下载链接（内置 GitHub 下载加速代理、自定义加速代理）
+      accel.au3             ; 加速下载链接（可编辑的 GitHub 下载加速代理列表）
       download.au3          ; 下载窗口、拖放识别与下载执行
     lib/                    ; 内嵌的第三方组件（编译时打包进 exe，运行时释放到 %TEMP%）
       libcurl-x64.dll       ; 网络层（libcurl）
@@ -46,7 +46,7 @@ GDownloader/
 1. 编译 `trunk/win32/GDownloader.au3`，得到 `GDownloader.exe`。
 2. 运行 `GDownloader.exe`。
 3. 填写**下载地址**（或把地址拖放到窗口上），确认**文件名称**（默认从地址推导，可修改）和**存储路径**（默认为 exe 所在目录，可点"浏览"选择其他文件夹）。
-4. 可选：勾选"网络代理"填写代理地址，和/或勾选"加速代理"（内置节点下拉选择）和/或"自定义加速代理"。
+4. 可选：勾选"网络代理"填写代理地址，和/或勾选"加速代理"（下拉选择，点"编辑"可编辑加速代理列表）。
 5. 点"开始"下载。下载中可点"暂停"，暂停后点"开始"继续；下载中也可点"打开文件夹"查看下载目录。
 6. 下载完成后点"打开文件"直接打开刚下载的文件，或点"打开文件夹"查看文件；点"关闭"退出。
 
@@ -74,16 +74,14 @@ GDownloader/
 | `DownloadProxyServer` | 空 | 下载网络代理地址；协议由 scheme 决定：`http://127.0.0.1:7890`、`socks5://127.0.0.1:1080`、`socks5h://127.0.0.1:1080`（socks5h 由代理解析域名）；裸 `host:port` 按 HTTP 处理 |
 | `DownloadProxyUser` | 空 | 代理账号的用户名（窗口"用户验证"按钮设置）；空表示代理不需要认证 |
 | `DownloadProxyPassword` | 空 | 代理账号的密码（明文存储，与 ini 中其他配置一致）；用户名为空时不使用 |
-| `DownloadAccelEnabled` | `no` | `yes`：用内置加速代理改写 GitHub 下载链接（加快下载速度）；`no`：直接下载 |
-| `DownloadAccelSelected` | `https://gh-proxy.org/` | 勾选 `DownloadAccelEnabled` 时使用的内置加速代理，必须是 4 个内置地址之一；其他值回退到默认地址 |
-| `DownloadAccelCustom` | 空 | 自定义加速代理地址（格式同内置的，如 `https://gh.example.com/`）；勾选"自定义加速代理"（`DownloadAccelCustomEnabled=yes`）时使用 |
-| `DownloadAccelCustomEnabled` | `no` | `yes`：使用自定义加速代理（与 `DownloadAccelEnabled` 相互独立；两者都勾选时自定义的优先尝试）；`no`：不使用自定义的 |
+| `DownloadAccelEnabled` | `no` | `yes`：用加速代理改写 GitHub 下载链接（加快下载速度）；`no`：直接下载 |
+| `DownloadAccelSelected` | `https://gh-proxy.org/` | 勾选 `DownloadAccelEnabled` 时使用的加速代理，必须是 `DownloadAccelList` 中的地址之一；其他值回退到列表第一个 |
+| `DownloadAccelList` | 4 个内置地址 | 加速代理列表，`\|` 分隔（窗口"编辑"按钮编辑，每行一个地址）；空值表示不使用加速；删除配置文件恢复初始的 4 个地址 |
 
 ### 加速下载原理
 
 * 勾选加速选项后，GitHub 的下载链接会被改写为 `加速代理地址 + 原始链接`，例如 `https://gh-proxy.org/https://github.com/owner/repo/releases/download/v1/file.zip`。
-* "使用内置加速代理"和"自定义加速代理"是两个相互独立的选项：只勾选内置的，用下拉框中选中的那个；只勾选自定义的，只用自定义的；都勾选，自定义的优先尝试。
-* 内置的 4 个加速代理（`gh-proxy.org`、`v4.gh-proxy.org`、`v6.gh-proxy.org`、`cdn.gh-proxy.org`）来自 [gh-proxy.com](https://gh-proxy.com/)，固定不可修改。
+* 加速代理列表可编辑：点下拉框右侧的"编辑"按钮，在弹出窗口中编辑（每行一个地址，自动补全 `https://` 前缀和末尾 `/`，去空行），确定后立即保存。初始的 4 个加速代理（`gh-proxy.org`、`v4.gh-proxy.org`、`v6.gh-proxy.org`、`cdn.gh-proxy.org`）来自 [gh-proxy.com](https://gh-proxy.com/)；删除配置文件后下次启动恢复初始列表。
 * 只加速 GitHub 的下载链接；其他网站的地址直接下载。
 * 加速代理失败时回退到原始链接直连。
 

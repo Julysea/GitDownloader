@@ -1,34 +1,29 @@
 ﻿#include-once
 ; ---------------------------------------------------------------------------
-; Accelerated download links (built-in GitHub download accelerators)
+; Accelerated download links (GitHub download accelerators)
 ;
 ; When enabled in the window, GitHub download URLs are prefixed with an
 ; accelerator address, e.g.
 ;   https://gh-proxy.org/https://github.com/owner/repo/releases/download/v1/file.zip
-; The two options ("use built-in accelerators" and "custom accelerator") are
-; independent: ticked built-in only -> the built-in accelerator selected in
-; the drop-down; ticked custom only -> just the custom one; both ticked ->
-; the custom one first, then the selected built-in one. The accelerators are
-; tried in order and the download falls back to the direct URL when every
-; accelerator fails.
+; The accelerator list is user-editable (the "Edit" button next to the
+; drop-down opens the edit dialog); the window picks one of the addresses
+; with a drop-down. The download falls back to the direct URL when the
+; accelerator fails. An empty list means no acceleration.
 ;
-; The four built-in accelerators are fixed and read-only; the window picks
-; one of them with a drop-down, and the custom accelerator can be added by
-; the user. The accelerators come from https://gh-proxy.com/ (shown as a
-; clickable link in the window).
+; The initial list holds the four accelerators from https://gh-proxy.com/;
+; deleting gdownloader.ini restores it on the next run.
 ; ---------------------------------------------------------------------------
 
-; Website of the accelerator service (shown as a clickable link).
-Global Const $ACCEL_SITE = 'https://gh-proxy.com/'
+; The accelerator list (user-editable). The initial four addresses come from
+; https://gh-proxy.com/; the edit dialog replaces the whole list and the
+; result is persisted in the ini (DownloadAccelList). An empty list is
+; allowed: it simply means no acceleration.
+Global $g_accelList[4] = ['https://gh-proxy.org/', 'https://v4.gh-proxy.org/', 'https://v6.gh-proxy.org/', 'https://cdn.gh-proxy.org/']
 
-; The four built-in accelerators. Fixed and read-only: the window lists them
-; in a drop-down and never modifies them.
-Global $g_accelDefaults[4] = ['https://gh-proxy.org/', 'https://v4.gh-proxy.org/', 'https://v6.gh-proxy.org/', 'https://cdn.gh-proxy.org/']
-
-; True when $addr is one of the four built-in accelerators.
+; True when $addr is in the accelerator list.
 Func _AccelIsKnown($addr)
-	For $i = 0 To UBound($g_accelDefaults) - 1
-		If $g_accelDefaults[$i] = $addr Then Return True
+	For $i = 0 To UBound($g_accelList) - 1
+		If $g_accelList[$i] = $addr Then Return True
 	Next
 	Return False
 EndFunc
@@ -61,24 +56,16 @@ Func _AccelIsGithubUrl($url)
 	Return IsGithubHost($host)
 EndFunc
 
-; Build the list of accelerators to try, in order. The two options are
-; independent and have no parent/child relation: only "use built-in" ticked
-; uses the built-in accelerator selected in the drop-down; only "custom"
-; ticked uses just the custom accelerator; both ticked uses the custom one
-; first, then the selected built-in one. An empty list (neither ticked)
-; means no acceleration.
+; Build the list of accelerators to try, in order. With acceleration ticked
+; the list holds the accelerator selected in the drop-down (the first entry
+; of $g_accelList when the selection is no longer in the list, e.g. after
+; the list was edited); without acceleration (or with an empty list) the
+; result is empty, which means a plain direct download.
 Func _AccelBuildList()
 	Local $list[0]
-	If $g_dlAccelCustomEnabled = 'yes' Then
-		Local $custom = _AccelNormalize($g_dlAccelCustom)
-		If $custom <> '' Then
-			ReDim $list[UBound($list) + 1]
-			$list[UBound($list) - 1] = $custom
-		EndIf
-	EndIf
-	If $g_dlAccelEnabled = 'yes' Then
+	If $g_dlAccelEnabled = 'yes' And UBound($g_accelList) > 0 Then
 		Local $sel = $g_dlAccelSelected
-		If Not _AccelIsKnown($sel) Then $sel = $g_accelDefaults[0]
+		If Not _AccelIsKnown($sel) Then $sel = $g_accelList[0]
 		ReDim $list[UBound($list) + 1]
 		$list[UBound($list) - 1] = $sel
 	EndIf
