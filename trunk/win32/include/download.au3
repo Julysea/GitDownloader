@@ -476,8 +476,9 @@ Func ShowDownloadWindow()
 	;  12 156  download proxy checkbox + address input
 	;  12 190  accelerator checkbox + drop-down + site link
 	;  12 224  custom accelerator checkbox + input
-	;  12 262  progress label + value (hidden until a download runs)
-	;  12 288  progress bar (hidden until a download runs)
+	;  12 256  download threads label + input
+	;  12 294  progress label + value (hidden until a download runs)
+	;  12 320  progress bar (hidden until a download runs)
 	;  176 366 open file button (visible only after a completed download)
 	;  302 366 open folder button (always visible)
 	;  428 366 start/pause button
@@ -517,14 +518,26 @@ Func ShowDownloadWindow()
 	$g_dlBrowseButton = GUICtrlCreateButton($g_tBrowseButton, 428, 116, $g_btnW, 26)
 	GUICtrlSetTip($g_dlBrowseButton, T('Select the download storage folder', '选择下载存储文件夹'))
 
-	; Download proxy row: checkbox + address input (same line).
-	$g_dlChkProxy = GUICtrlCreateCheckbox($g_tProxyLabel & $g_tColon, 12, 156, 170, 22)
-	$g_dlEdtProxy = GUICtrlCreateInput($g_dlProxyServer, 186, 154, 362, 26)
+	; Download proxy row: checkbox + address input + account button (same
+	; line). The checkbox is sized to the longest label in the three proxy
+	; rows ("自定义加速代理：", ~118px) plus a small margin (width 130); the
+	; input starts right after it. The input is shortened (right edge 422)
+	; to make room for the account button, which uses the shared button
+	; width ($g_btnW = 120) at x=428..548 (same position and size as the
+	; browse button above).
+	$g_dlChkProxy = GUICtrlCreateCheckbox($g_tProxyLabel & $g_tColon, 12, 156, 130, 22)
+	$g_dlEdtProxy = GUICtrlCreateInput($g_dlProxyServer, 146, 154, 276, 26)
 	GUICtrlSetTip($g_dlChkProxy, T('Use a proxy for the download. The download needs both connectivity and speed.', '下载使用的网络代理。下载既要通，也要速度快。'))
 	GUICtrlSetTip($g_dlEdtProxy, T('Proxy address. HTTP: http://127.0.0.1:7890 - SOCKS5: socks5://127.0.0.1:1080', '代理地址。HTTP：http://127.0.0.1:7890；SOCKS5：socks5://127.0.0.1:1080'))
+	; Account button: opens the account dialog. Grey "User auth" when no
+	; account is set, dark green "Account set" when one is (see
+	; _DlUpdateAuthButton). Same width as the other buttons ($g_btnW).
+	$g_dlAuthButton = GUICtrlCreateButton($g_tAuthButton, 428, 154, $g_btnW, 26)
+	GUICtrlSetTip($g_dlAuthButton, T('Set the account (user name and password) for the proxy. Proxies without authentication need nothing here.', '设置代理的账号（用户名和密码）。不需要认证的代理无需设置。'))
+	_DlUpdateAuthButton()
 
 	; Accelerator row: checkbox + drop-down + site link (same line).
-	$g_dlChkAccel = GUICtrlCreateCheckbox($g_tAccelLabel, 12, 190, 170, 22)
+	$g_dlChkAccel = GUICtrlCreateCheckbox($g_tAccelLabel & $g_tColon, 12, 190, 130, 22)
 	Local $lblAccelSite = GUICtrlCreateLabel($ACCEL_SITE, 396, 192, 152, 20, $SS_NOTIFY)
 	GUICtrlSetColor($lblAccelSite, $g_linkColor)
 	GUICtrlSetFont($lblAccelSite, $g_fontSize, 400, $g_linkUnderline, $g_fontName)
@@ -534,22 +547,29 @@ Func ShowDownloadWindow()
 	ReDim $g_linkRegistry[$nLink + 1][2]
 	$g_linkRegistry[$nLink][0] = $lblAccelSite
 	$g_linkRegistry[$nLink][1] = $ACCEL_SITE
-	$g_dlCboAccel = GUICtrlCreateCombo('', 186, 188, 190, 240, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
+	$g_dlCboAccel = GUICtrlCreateCombo('', 146, 188, 230, 240, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
 	GUICtrlSetData($g_dlCboAccel, _AccelJoinList($g_accelDefaults), $g_dlAccelSelected)
 	GUICtrlSetTip($g_dlChkAccel, T('Rewrite GitHub download links with a built-in accelerator (faster downloads).', '用内置加速代理改写 GitHub 下载链接（加快下载速度）。'))
-	GUICtrlSetTip($g_dlCboAccel, T('The built-in accelerator to use when "download accelerator" is ticked.', '勾选"下载加速代理"时使用的内置加速代理。'))
+	GUICtrlSetTip($g_dlCboAccel, T('The built-in accelerator to use when "accelerator" is ticked.', '勾选"加速代理"时使用的内置加速代理。'))
 
 	; Custom accelerator row: checkbox + input (same line).
-	$g_dlChkAccelCustom = GUICtrlCreateCheckbox($g_tAccelCustomLabel, 12, 224, 170, 22)
-	$g_dlEdtAccelCustom = GUICtrlCreateInput($g_dlAccelCustom, 186, 222, 362, 26)
+	$g_dlChkAccelCustom = GUICtrlCreateCheckbox($g_tAccelCustomLabel & $g_tColon, 12, 224, 130, 22)
+	$g_dlEdtAccelCustom = GUICtrlCreateInput($g_dlAccelCustom, 146, 222, 402, 26)
 	GUICtrlSetTip($g_dlChkAccelCustom, T('Use your own accelerator address (tried first when the built-in option is also ticked).', '使用自己的加速代理地址（若同时勾选内置加速，则优先尝试）。'))
 	GUICtrlSetTip($g_dlEdtAccelCustom, T('Custom accelerator address, e.g. https://gh.example.com/', '自定义加速代理地址，例如 https://gh.example.com/'))
 
+	; Download threads row: label + numeric input (same line). The value is
+	; the segment count of a segmented download (1 = single connection);
+	; validated and applied when Start is clicked (see _DlReadNetSettings).
+	GUICtrlCreateLabel($g_tSegmentsLabel & $g_tColon, 12, 258, 110, 20)
+	$g_dlEdtSegments = GUICtrlCreateInput($g_downloadSegments, 126, 256, 80, 26)
+	GUICtrlSetTip($g_dlEdtSegments, T('Number of parallel download threads (segments). 1 = single connection. Valid range: 1-16; invalid values fall back to the default.', '并行下载线程数（分段数）。1 = 单连接下载。有效范围 1-16，非法值回退默认值。'))
+
 	; Progress row: the "Progress:" label is always visible; the value and the
 	; bar appear when a download runs (see _DlStartDownload).
-	$g_dlProgressLabel = GUICtrlCreateLabel($g_tStatusCompleteLabel & $g_tColon, 12, 262, 110, 20)
-	$g_dlCompleteValue = GUICtrlCreateLabel('', 126, 262, 422, 20)
-	$g_dlProgress = GUICtrlCreateProgress(12, 288, 536, 18)
+	$g_dlProgressLabel = GUICtrlCreateLabel($g_tStatusCompleteLabel & $g_tColon, 12, 294, 110, 20)
+	$g_dlCompleteValue = GUICtrlCreateLabel('', 126, 294, 422, 20)
+	$g_dlProgress = GUICtrlCreateProgress(12, 320, 536, 18)
 	GUICtrlSetState($g_dlCompleteValue, $GUI_HIDE)
 	GUICtrlSetState($g_dlProgress, $GUI_HIDE)
 
@@ -573,6 +593,12 @@ Func ShowDownloadWindow()
 		GUICtrlSetState($g_dlEdtProxy, $GUI_ENABLE)
 	Else
 		GUICtrlSetState($g_dlEdtProxy, $GUI_DISABLE)
+	EndIf
+	; The account button follows the proxy checkbox like the input does.
+	If $g_dlProxyEnabled = 'yes' Then
+		GUICtrlSetState($g_dlAuthButton, $GUI_ENABLE)
+	Else
+		GUICtrlSetState($g_dlAuthButton, $GUI_DISABLE)
 	EndIf
 	If $g_dlAccelEnabled = 'yes' Then
 		GUICtrlSetState($g_dlChkAccel, $GUI_CHECKED)
@@ -672,12 +698,18 @@ Func ShowDownloadWindow()
 				_DlBrowseFolder()
 
 			Case $g_dlChkProxy
-				; Toggle the proxy input based on the checkbox.
+				; Toggle the proxy input and the account button based on the
+				; checkbox.
 				If GUICtrlRead($g_dlChkProxy) = $GUI_CHECKED Then
 					GUICtrlSetState($g_dlEdtProxy, $GUI_ENABLE)
+					GUICtrlSetState($g_dlAuthButton, $GUI_ENABLE)
 				Else
 					GUICtrlSetState($g_dlEdtProxy, $GUI_DISABLE)
+					GUICtrlSetState($g_dlAuthButton, $GUI_DISABLE)
 				EndIf
+
+			Case $g_dlAuthButton
+				_DlAuthDialog()
 
 			Case $g_dlChkAccel
 				If GUICtrlRead($g_dlChkAccel) = $GUI_CHECKED Then
@@ -716,6 +748,14 @@ Func _DlReadNetSettings()
 	$g_dlAccelSelected = GUICtrlRead($g_dlCboAccel)
 	$g_dlAccelCustomEnabled = CheckboxValue($g_dlChkAccelCustom)
 	$g_dlAccelCustom = _AccelNormalize(GUICtrlRead($g_dlEdtAccelCustom))
+	; Download thread count: validate (integer 1-16); an invalid value falls
+	; back to the default (4) and the field is corrected.
+	Local $seg = Number(StringStripWS(GUICtrlRead($g_dlEdtSegments), 3))
+	If $seg < 1 Or $seg > 16 Or $seg <> Int($seg) Then
+		$seg = 4
+		GUICtrlSetData($g_dlEdtSegments, $seg)
+	EndIf
+	$g_downloadSegments = Int($seg)
 	SaveSettings()
 EndFunc
 
@@ -724,16 +764,107 @@ Func CheckboxValue($ctrl)
 	Return 'no'
 EndFunc
 
+; ---------------------------------------------------------------------------
+; Proxy account (user authentication)
+; ---------------------------------------------------------------------------
+
+; Account button colours. AutoIt colours are BGR, so dark green RGB
+; (27, 110, 60) is 0x3C6E1B. The "set" state uses a dark green background
+; with white text; the "unset" state keeps the default button face.
+Global Const $g_authBtnBgSet = 0x3C6E1B
+Global Const $g_authBtnFgSet = 0xFFFFFF
+Global Const $g_authBtnBg = 0xF0F0F0
+Global Const $g_authBtnFg = 0x000000
+
+; Refresh the account button from $g_dlProxyUser: dark green "Account set"
+; when a user name is set, grey "User auth" otherwise.
+Func _DlUpdateAuthButton()
+	If $g_dlAuthButton = 0 Then Return
+	If $g_dlProxyUser <> '' Then
+		GUICtrlSetData($g_dlAuthButton, $g_tAuthButtonSet)
+		GUICtrlSetBkColor($g_dlAuthButton, $g_authBtnBgSet)
+		GUICtrlSetColor($g_dlAuthButton, $g_authBtnFgSet)
+	Else
+		GUICtrlSetData($g_dlAuthButton, $g_tAuthButton)
+		GUICtrlSetBkColor($g_dlAuthButton, $g_authBtnBg)
+		GUICtrlSetColor($g_dlAuthButton, $g_authBtnFg)
+	EndIf
+EndFunc
+
+; Proxy account dialog: user name + password (masked) input and OK/Cancel.
+; The fields are pre-filled with the saved account. OK with both fields
+; empty clears the account (the proxy then connects without
+; authentication); OK with a user name saves the account and turns the main
+; window's button dark green. Cancel keeps everything unchanged. The dialog
+; is modal to the main window (the main window is disabled while it is
+; open). Note: the dialog is created without a parent handle (GUICreate's
+; parent parameter is unreliable in this AutoIt build); modality comes from
+; disabling the main window instead. The dialog has a normal title bar and
+; border (WS_CAPTION | WS_SYSMENU) so it is clearly a separate window.
+Func _DlAuthDialog()
+	Local $form = GUICreate($g_tAuthButton, 320, 190, -1, -1, BitOR($WS_CAPTION, $WS_SYSMENU, $DS_MODALFRAME))
+	_SetWindowIcon($form)
+	GUISetFont($g_fontSize, 400, 0, $g_fontName)
+
+	GUICtrlCreateLabel(T('User name:', '账号：'), 16, 18, 60, 20)
+	Local $edtUser = GUICtrlCreateInput($g_dlProxyUser, 84, 16, 220, 24)
+	GUICtrlCreateLabel(T('Password:', '密码：'), 16, 54, 60, 20)
+	Local $edtPass = GUICtrlCreateInput($g_dlProxyPassword, 84, 52, 220, 24, $ES_PASSWORD)
+
+	GUICtrlSetTip($edtUser, T('The proxy account user name. Leave both fields empty for a proxy without authentication.', '代理账号的用户名。两个框都留空表示代理不需要认证。'))
+	GUICtrlSetTip($edtPass, T('The proxy account password.', '代理账号的密码。'))
+
+	Local $btnOk = GUICtrlCreateButton(T('OK', '确定'), 116, 148, 88, 30)
+	Local $btnCancel = GUICtrlCreateButton(T('Cancel', '取消'), 212, 148, 88, 30)
+
+	GUICtrlSetState($g_dlForm, $GUI_DISABLE)
+	GUISetState(@SW_SHOW, $form)
+	WinActivate($form)
+
+	While True
+		Switch GUIGetMsg()
+			Case $btnOk
+				Local $user = StringStripWS(GUICtrlRead($edtUser), 3)
+				Local $pass = GUICtrlRead($edtPass)
+				If $user = '' And $pass = '' Then
+					; Both empty: no account (the proxy connects without
+					; authentication).
+					$g_dlProxyUser = ''
+					$g_dlProxyPassword = ''
+					LogW('Proxy account cleared')
+				Else
+					$g_dlProxyUser = $user
+					$g_dlProxyPassword = $pass
+					LogW('Proxy account set: ' & $user)
+				EndIf
+				_DlUpdateAuthButton()
+				; Persist immediately so the account survives even if the
+				; window is closed without clicking Start.
+				SaveSettings()
+				ExitLoop
+
+			Case $btnCancel, $GUI_EVENT_CLOSE
+				ExitLoop
+		EndSwitch
+	WEnd
+
+	GUIDelete($form)
+	GUICtrlSetState($g_dlForm, $GUI_ENABLE)
+	WinActivate($g_dlForm)
+EndFunc
+
 ; Enable or disable the proxy/accelerator controls (locked while downloading).
 ; When unlocking, each input is enabled only if its checkbox is ticked.
 Func _DlLockSettings($lock)
 	Local $st = $lock ? $GUI_DISABLE : $GUI_ENABLE
 	GUICtrlSetState($g_dlChkProxy, $st)
 	GUICtrlSetState($g_dlEdtProxy, $lock ? $GUI_DISABLE : ($g_dlProxyEnabled = 'yes' ? $GUI_ENABLE : $GUI_DISABLE))
+	GUICtrlSetState($g_dlAuthButton, $lock ? $GUI_DISABLE : ($g_dlProxyEnabled = 'yes' ? $GUI_ENABLE : $GUI_DISABLE))
 	GUICtrlSetState($g_dlChkAccel, $st)
 	GUICtrlSetState($g_dlCboAccel, $lock ? $GUI_DISABLE : ($g_dlAccelEnabled = 'yes' ? $GUI_ENABLE : $GUI_DISABLE))
 	GUICtrlSetState($g_dlChkAccelCustom, $st)
 	GUICtrlSetState($g_dlEdtAccelCustom, $lock ? $GUI_DISABLE : ($g_dlAccelCustomEnabled = 'yes' ? $GUI_ENABLE : $GUI_DISABLE))
+	GUICtrlSetState($g_dlEdtSegments, $st)
 	GUICtrlSetState($g_dlEdtUrl, $lock ? $GUI_DISABLE : $GUI_ENABLE)
 	GUICtrlSetState($g_dlEdtFileName, $lock ? $GUI_DISABLE : $GUI_ENABLE)
 	GUICtrlSetState($g_dlEdtPath, $lock ? $GUI_DISABLE : $GUI_ENABLE)

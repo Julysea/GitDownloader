@@ -65,6 +65,7 @@ Global Const $CURLOPT_RANGE = 10007
 Global Const $CURLOPT_NOBODY = 44
 Global Const $CURLOPT_PROXY = 10004
 Global Const $CURLOPT_NOPROXY = 10177
+Global Const $CURLOPT_PROXYUSERPWD = 10057
 Global Const $CURLOPT_HEADERFUNCTION = 20079
 Global Const $CURLOPT_HEADERDATA = 10029
 
@@ -172,7 +173,15 @@ Func _NetApplyProxy($hCurl)
 	If $proxy[0] <> '' Then
 		_NetCurlSetOpt($hCurl, $CURLOPT_PROXY, 'str', $proxy[0])
 		If $proxy[1] <> '' Then _NetCurlSetOpt($hCurl, $CURLOPT_NOPROXY, 'str', $proxy[1])
-		$proxyText = $proxy[0]
+		; Proxy account (optional): libcurl negotiates the authentication
+		; method (Basic/Digest/NTLM/...) itself. The account is only sent
+		; when a user name is set (empty = no authentication).
+		If $g_dlProxyUser <> '' Then
+			_NetCurlSetOpt($hCurl, $CURLOPT_PROXYUSERPWD, 'str', $g_dlProxyUser & ':' & $g_dlProxyPassword)
+			$proxyText = $proxy[0] & ' (account: ' & $g_dlProxyUser & ')'
+		Else
+			$proxyText = $proxy[0]
+		EndIf
 	Else
 		$proxyText = 'none (direct connection)'
 	EndIf
@@ -1127,6 +1136,8 @@ Func NetDownloadSegmented($url, $file, $totalSize, $segments, $callback, $resume
 		If $proxy[0] <> '' Then
 			_NetCurlSetOpt($hCurl, $CURLOPT_PROXY, 'str', $proxy[0])
 			If $proxy[1] <> '' Then _NetCurlSetOpt($hCurl, $CURLOPT_NOPROXY, 'str', $proxy[1])
+			; Proxy account (optional), same as _NetApplyProxy.
+			If $g_dlProxyUser <> '' Then _NetCurlSetOpt($hCurl, $CURLOPT_PROXYUSERPWD, 'str', $g_dlProxyUser & ':' & $g_dlProxyPassword)
 		EndIf
 
 		DllCall($g_curlDll, 'int', 'curl_multi_add_handle', 'ptr', $hMulti, 'ptr', $hCurl)

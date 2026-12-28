@@ -67,7 +67,7 @@ Global $g_iniFile = $g_workingDir & 'gdownloader.ini'
 
 ; Window geometry (single window).
 Global Const $g_winW = 560
-Global Const $g_winH = 420
+Global Const $g_winH = 450
 
 ; Shared width of every button in the window (browse / open file / open
 ; folder / start-pause). Short labels are padded with spaces in lang.au3 so
@@ -96,6 +96,8 @@ Global $g_segmentThreshold = 10485760
 ; Default: off (direct connection).
 Global $g_dlProxyEnabled = 'no'
 Global $g_dlProxyServer = ''
+Global $g_dlProxyUser = ''          ; proxy account (empty = no authentication)
+Global $g_dlProxyPassword = ''      ; proxy password (stored in plain text in the ini, by design)
 
 ; Accelerated download links (built-in GitHub download accelerators).
 ; The four built-in accelerators are fixed (see accel.au3); the window picks
@@ -128,10 +130,12 @@ Global $g_dlOpenFolderButton = 0
 Global $g_dlOpenFileButton = 0
 Global $g_dlChkProxy = 0
 Global $g_dlEdtProxy = 0
+Global $g_dlAuthButton = 0          ; proxy account button (next to the proxy input)
 Global $g_dlChkAccel = 0
 Global $g_dlCboAccel = 0
 Global $g_dlChkAccelCustom = 0
 Global $g_dlEdtAccelCustom = 0
+Global $g_dlEdtSegments = 0         ; download thread count input (segmented downloads)
 Global $g_dlEdtUrl = 0
 Global $g_dlEdtFileName = 0       ; editable file name (derived from the URL, user may override)
 Global $g_dlFileNameLastSet = ''  ; last value the program wrote into the file name input (edit detection)
@@ -165,9 +169,12 @@ Global $g_tBrowseButton = '&Browse...'
 Global $g_tFormTitle = 'GDownloader'
 Global $g_tUrlLabel = 'Download URL:'
 Global $g_tPathLabel = 'Download storage folder:'
-Global $g_tProxyLabel = 'Download proxy'
-Global $g_tAccelLabel = 'Download accelerator'
-Global $g_tAccelCustomLabel = 'Custom download accelerator'
+Global $g_tProxyLabel = 'Proxy'
+Global $g_tAuthButton = 'User auth'
+Global $g_tAuthButtonSet = 'Account set'
+Global $g_tAccelLabel = 'Accelerator'
+Global $g_tAccelCustomLabel = 'Custom accelerator'
+Global $g_tSegmentsLabel = 'Download threads'
 Global $g_tAccelSiteTip = ''
 Global $g_tColon = ': '
 Global $g_tStartButton = '&Start'

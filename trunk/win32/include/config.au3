@@ -22,6 +22,11 @@ Func LoadSettings()
 	$g_dlProxyEnabled = StringLower(StringStripWS(IniRead($g_iniFile, 'Internet', 'DownloadProxyEnabled', $g_dlProxyEnabled), 3))
 	If $g_dlProxyEnabled <> 'yes' And $g_dlProxyEnabled <> 'no' Then $g_dlProxyEnabled = 'no'
 	$g_dlProxyServer = StringStripWS(IniRead($g_iniFile, 'Internet', 'DownloadProxyServer', $g_dlProxyServer), 3)
+	; Proxy account (optional). The password is stored in plain text on
+	; purpose (local ini file); it is not stripped so passwords with leading
+	; or trailing spaces survive the round trip.
+	$g_dlProxyUser = StringStripWS(IniRead($g_iniFile, 'Internet', 'DownloadProxyUser', $g_dlProxyUser), 3)
+	$g_dlProxyPassword = IniRead($g_iniFile, 'Internet', 'DownloadProxyPassword', $g_dlProxyPassword)
 
 	; Accelerated download links (built-in GitHub download accelerators).
 	$g_dlAccelEnabled = StringLower(StringStripWS(IniRead($g_iniFile, 'Internet', 'DownloadAccelEnabled', $g_dlAccelEnabled), 3))
@@ -45,6 +50,8 @@ Func SaveSettings()
 	IniWrite($g_iniFile, 'Internet', 'SegmentThreshold', $g_segmentThreshold)
 	IniWrite($g_iniFile, 'Internet', 'DownloadProxyEnabled', $g_dlProxyEnabled)
 	IniWrite($g_iniFile, 'Internet', 'DownloadProxyServer', $g_dlProxyServer)
+	IniWrite($g_iniFile, 'Internet', 'DownloadProxyUser', $g_dlProxyUser)
+	IniWrite($g_iniFile, 'Internet', 'DownloadProxyPassword', $g_dlProxyPassword)
 	IniWrite($g_iniFile, 'Internet', 'DownloadAccelEnabled', $g_dlAccelEnabled)
 	IniWrite($g_iniFile, 'Internet', 'DownloadAccelSelected', $g_dlAccelSelected)
 	IniWrite($g_iniFile, 'Internet', 'DownloadAccelCustomEnabled', $g_dlAccelCustomEnabled)
