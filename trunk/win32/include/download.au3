@@ -295,13 +295,19 @@ EndFunc
 ; it. Shared by the debounced path (600 ms of a stable URL) and the immediate
 ; path (a pasted or dropped URL is complete at once, no need to wait).
 ; While the probe is in flight the file name and size fields show a
-; "detecting" placeholder (see _DlShowDetecting / _DlHideDetecting).
+; "detecting" placeholder (see _DlShowDetecting / _DlHideDetecting) and the
+; Start button is disabled: the probe pumps GUI messages (see _NetHeadRequest)
+; and its hook ignores the Start button, so a click during the probe would be
+; consumed and silently dropped. The button is re-enabled when the probe
+; finishes (a window close during the probe exits the program instead).
 Func _DlFireProbe()
 	Local $probeUrl = $g_dlProbePendingUrl
 	$g_dlProbePendingUrl = ''
 	_DlShowDetecting()
+	GUICtrlSetState($g_dlStartButton, $GUI_DISABLE)
 	_DlLiveProbe($probeUrl)
 	_DlHideDetecting()
+	GUICtrlSetState($g_dlStartButton, $GUI_ENABLE)
 	If $g_dlProbeAborted Then
 		; The window was closed during the probe: exit now.
 		_DlSaveProgressOnExit()
