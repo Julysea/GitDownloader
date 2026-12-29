@@ -121,13 +121,14 @@ Func _DlHandleDrop($text)
 	GUICtrlSetData($g_dlEdtUrl, $url)
 	LogW('Dropped download URL recognized: ' & $url)
 
-	; Reset the previous download's state: hide the progress value/bar and the
-	; "Open file" button, so the window shows a clean "ready" state for the
-	; new URL (the progress area reappears when Start is clicked, see
-	; _DlStartDownload). The "Progress:" label stays visible.
+	; Reset the previous download's state: hide the progress value and the
+	; "Open file" button, and reset the progress bar to 0%, so the window
+	; shows a clean "ready" state for the new URL (the progress value
+	; reappears when Start is clicked, see _DlStartDownload). The "Progress:"
+	; label and the bar stay visible.
 	_DlHideOpenFile()
 	GUICtrlSetState($g_dlCompleteValue, $GUI_HIDE)
-	GUICtrlSetState($g_dlProgress, $GUI_HIDE)
+	GUICtrlSetData($g_dlProgress, 0)
 	Return True
 EndFunc
 
@@ -466,13 +467,13 @@ EndFunc
 Func ShowDownloadWindow()
 	Local $msg = 0
 
-	; -- Window layout (560x440, Microsoft YaHei 11pt) -------------------------
+	; -- Window layout (560x451, Microsoft YaHei 11pt) -------------------------
 	; Label column: x=12, width 76. Input column: x=92, width 456 (right edge
 	; 548, aligned with the browse button and the action buttons).
 	; The rows are evenly spaced: every row starts 44px below the previous
-	; one (the progress bar sits 28px below the progress label), and the
-	; bottom margin below the action buttons is the same 44px as the gap
-	; between two rows.
+	; one. The progress bar hugs the progress label (10px below its bottom);
+	; the action buttons follow the same 44px row rhythm (44px below the
+	; progress bar); the bottom margin below the buttons is 23px.
 	;  12  16  URL label + input (same line)
 	;  12  60  file name label + editable input (same line)
 	;  12 104  file size label + value (same line)
@@ -480,11 +481,11 @@ Func ShowDownloadWindow()
 	;  12 192  download proxy checkbox + address input
 	;  12 236  accelerator checkbox + drop-down + edit button
 	;  12 280  download threads label + input
-	;  12 324  progress label + value (hidden until a download runs)
-	;  12 352  progress bar (hidden until a download runs)
-	;  176 380 open file button (visible only after a completed download)
-	;  302 380 open folder button (always visible)
-	;  428 380 start/pause button
+	;  12 324  progress label + value (value hidden until a download runs)
+	;  12 354  progress bar (always visible: 0% when idle, 100% when done)
+	;  176 398 open file button (visible only after a completed download)
+	;  302 398 open folder button (always visible)
+	;  428 398 start/pause button
 	;  All three action buttons share the same width ($g_btnW = 120); short
 	;  labels are padded with spaces in lang.au3 so they fill the button.
 	; ------------------------------------------------------------------------
@@ -510,8 +511,8 @@ Func ShowDownloadWindow()
 	; File size row: label left, probed size right (same line). The size is
 	; filled by the live HEAD probe (see _DlLiveProbe) and by the probe of
 	; the running download.
-	GUICtrlCreateLabel($g_tFileSizeLabel, 12, 106, 76, 20)
-	$g_dlFileSizeValue = GUICtrlCreateLabel('', 92, 106, 456, 20)
+	GUICtrlCreateLabel($g_tFileSizeLabel, 12, 104, 76, 20)
+	$g_dlFileSizeValue = GUICtrlCreateLabel('', 92, 104, 456, 20)
 	GUICtrlSetColor($g_dlFileSizeValue, 0x666666)
 
 	; Folder row: label left, input + browse button right (same line).
@@ -556,23 +557,23 @@ Func ShowDownloadWindow()
 	$g_dlEdtSegments = GUICtrlCreateInput($g_downloadSegments, 146, 280, 80, 26)
 	GUICtrlSetTip($g_dlEdtSegments, T('Number of parallel download threads (segments). 1 = single connection. Valid range: 1-16; invalid values fall back to the default.', '并行下载线程数（分段数）。1 = 单连接下载。有效范围 1-16，非法值回退默认值。'))
 
-	; Progress row: the "Progress:" label is always visible; the value and the
-	; bar appear when a download runs (see _DlStartDownload).
+	; Progress row: the "Progress:" label and the bar are always visible (the
+	; bar sits at 0% while no download runs); the value text appears when a
+	; download runs (see _DlStartDownload).
 	$g_dlProgressLabel = GUICtrlCreateLabel($g_tStatusCompleteLabel & $g_tColon, 12, 324, 110, 20)
 	$g_dlCompleteValue = GUICtrlCreateLabel('', 126, 324, 422, 20)
-	$g_dlProgress = GUICtrlCreateProgress(12, 352, 536, 18)
+	$g_dlProgress = GUICtrlCreateProgress(12, 354, 536, 18)
 	GUICtrlSetState($g_dlCompleteValue, $GUI_HIDE)
-	GUICtrlSetState($g_dlProgress, $GUI_HIDE)
 
 	; Buttons.
 	; Open file: shown only after a download completes; hidden again as soon
 	; as a new URL is typed or dropped (see the message loop and _DlHandleDrop).
-	$g_dlOpenFileButton = GUICtrlCreateButton($g_tOpenFileButton, 176, 380, $g_btnW, 30, $WS_GROUP)
+	$g_dlOpenFileButton = GUICtrlCreateButton($g_tOpenFileButton, 176, 398, $g_btnW, 30, $WS_GROUP)
 	GUICtrlSetTip($g_dlOpenFileButton, T('Open the file that was just downloaded', '打开刚刚下载的文件'))
 	GUICtrlSetState($g_dlOpenFileButton, $GUI_DISABLE)
 	GUICtrlSetState($g_dlOpenFileButton, $GUI_HIDE)
-	$g_dlOpenFolderButton = GUICtrlCreateButton($g_tOpenFolderButton, 302, 380, $g_btnW, 30, $WS_GROUP)
-	$g_dlStartButton = GUICtrlCreateButton($g_tStartButton, 428, 380, $g_btnW, 30, $WS_GROUP)
+	$g_dlOpenFolderButton = GUICtrlCreateButton($g_tOpenFolderButton, 302, 398, $g_btnW, 30, $WS_GROUP)
+	$g_dlStartButton = GUICtrlCreateButton($g_tStartButton, 428, 398, $g_btnW, 30, $WS_GROUP)
 	GUICtrlSetTip($g_dlOpenFolderButton, T('Open the download folder (the folder of GDownloader.exe when no path is set)', '打开下载文件夹（未设置路径时为 GDownloader.exe 所在目录）'))
 	GUICtrlSetTip($g_dlStartButton, T('Start the download. While running it becomes Pause.', '开始下载。下载中变为"暂停"。'))
 	; The Open folder button is always visible; the window is closed via the
@@ -1129,12 +1130,12 @@ Func _DlStartDownload()
 	$g_dlPauseRequested = False
 	$g_dlCloseRequested = False
 	GUICtrlSetData($g_dlStartButton, $g_tPauseButton)
-	; Show the progress value/bar while the download runs. It starts with the
-	; "probing file size" text: the HEAD probe of _DlRunDownload runs before
-	; the transfer, and the first progress callback replaces the text with
-	; the live percentage/speed/size. The "Progress:" label is always visible.
+	; Show the progress value while the download runs (the bar is always
+	; visible). It starts with the "probing file size" text: the HEAD probe of
+	; _DlRunDownload runs before the transfer, and the first progress callback
+	; replaces the text with the live percentage/speed/size. The "Progress:"
+	; label is always visible.
 	GUICtrlSetState($g_dlCompleteValue, $GUI_SHOW)
-	GUICtrlSetState($g_dlProgress, $GUI_SHOW)
 	GUICtrlSetData($g_dlCompleteValue, $g_tProbingLabel)
 	GUICtrlSetData($g_dlProgress, 0)
 
@@ -1182,17 +1183,17 @@ Func _DlStartDownload()
 	EndIf
 
 	; 'done': download complete. The progress area shows only "Download
-	; complete" (no percentage/speed, no file path hint); the window returns
-	; to the editable idle state so the next download can start right away
-	; (the URL stays in the field, the settings are unlocked and the button
-	; reads "Start" again).
+	; complete" (no percentage/speed, no file path hint) and the bar stays at
+	; 100%; the window returns to the editable idle state so the next download
+	; can start right away (the URL stays in the field, the settings are
+	; unlocked and the button reads "Start" again).
 	; "Download complete  ·  100.0 MB": the size part is only shown when the
 	; probe learned the total ($g_dlProbedSize).
 	Local $doneText = $g_tDownloadCompleteLabel
 	If $g_dlProbedSize > 0 Then $doneText &= '  ·  ' & FormatFileSize($g_dlProbedSize)
 	GUICtrlSetData($g_dlCompleteValue, $doneText)
 	GUICtrlSetState($g_dlCompleteValue, $GUI_SHOW)
-	GUICtrlSetState($g_dlProgress, $GUI_HIDE)
+	GUICtrlSetData($g_dlProgress, 100)
 	GUICtrlSetData($g_dlStartButton, $g_tStartButton)
 	_DlLockSettings(False)
 	$g_dlState = 'idle'

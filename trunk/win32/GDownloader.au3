@@ -67,7 +67,7 @@ Global $g_iniFile = $g_workingDir & 'gdownloader.ini'
 
 ; Window geometry (single window).
 Global Const $g_winW = 560
-Global Const $g_winH = 440
+Global Const $g_winH = 451
 
 ; Shared width of every button in the window (browse / open file / open
 ; folder / start-pause). Short labels are padded with spaces in lang.au3 so
@@ -142,7 +142,7 @@ Global $g_dlEdtPath = 0
 Global $g_dlBrowseButton = 0
 Global $g_dlCompleteValue = 0
 Global $g_dlProgress = 0
-Global $g_dlProgressLabel = 0         ; "Progress:" label (hidden until a download runs)
+Global $g_dlProgressLabel = 0         ; "Progress:" label (always visible)
 Global $g_dlLastFile = ''            ; file of the last completed download
 Global $g_dlLastUrlText = ''         ; URL field text at the last check (change detection)
 
